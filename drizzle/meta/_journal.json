@@ -8,6 +8,13 @@
       "when": 1796097103340,
       "tag": "0000_melodic_boomer",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796097381105,
+      "tag": "0001_closed_salo",
+      "breakpoints": true
     }
   ]
 }
