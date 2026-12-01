@@ -51,7 +51,23 @@ const transactions = [
 ];
 
 // Only the first item is a real page. The others are placeholders for later features.
-const navItems = ["Dashboard", "Transaksi", "Kategori", "Budget", "Laporan", "Pengaturan"];
+// d: SVG path for the icon shown in the mobile bottom bar.
+const navItems = [
+  { label: "Dashboard", d: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
+  { label: "Transaksi", d: "M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" },
+  { label: "Kategori", d: "M21 12A9 9 0 1 1 12 3v9z" },
+  { label: "Budget", d: "M3 6h18v14H3zM3 10h18M16 15h2" },
+  { label: "Laporan", d: "M3 3v18h18M7 15l4-4 3 3 5-6" },
+  { label: "Pengaturan", d: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" },
+];
+
+function NavIcon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-8">
+      <path d={d} />
+    </svg>
+  );
+}
 
 export default async function Home() {
   const user = await requireUser();
@@ -67,14 +83,14 @@ export default async function Home() {
           <nav aria-label="Menu utama" className="mt-8 flex flex-col gap-1">
             {navItems.map((item, i) => (
               <span
-                key={item}
+                key={item.label}
                 aria-current={i === 0 ? "page" : undefined}
                 aria-disabled={i !== 0}
                 className={`rounded-lg px-3 py-2 text-sm ${
                   i === 0 ? "bg-[#e6f4ef] font-medium text-[#007a5c]" : "cursor-default text-slate-400"
                 }`}
               >
-                {item}
+                {item.label}
               </span>
             ))}
           </nav>
@@ -247,7 +263,27 @@ export default async function Home() {
             </ul>
           </section>
         </main>
+        <div aria-hidden="true" className="h-20 lg:hidden" />
       </div>
+
+      <nav
+        aria-label="Navigasi bawah"
+        className="fixed inset-x-0 bottom-0 z-10 flex justify-center gap-2 overflow-x-auto border-t border-[#dfe9e4] bg-white px-2 py-2 lg:hidden"
+      >
+        {navItems.map((item, i) => (
+          <span
+            key={item.label}
+            aria-current={i === 0 ? "page" : undefined}
+            aria-disabled={i !== 0}
+            className={`flex w-20 shrink-0 items-center justify-center rounded-xl py-3 ${
+              i === 0 ? "bg-[#e6f4ef] text-[#007a5c]" : "text-slate-400"
+            }`}
+          >
+            <NavIcon d={item.d} />
+            <span className="sr-only">{item.label}</span>
+          </span>
+        ))}
+      </nav>
     </div>
   );
 }
