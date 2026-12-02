@@ -9,9 +9,10 @@ import { categories } from "@/db/schema";
 import { categoryUseCounts } from "@/lib/ledger-data";
 import { requireUser } from "@/lib/session";
 
-const ERRORS: Record<string, string> = {
+// Prototype-less, so a query like ?error=constructor cannot match an inherited key.
+const ERRORS: Record<string, string> = Object.assign(Object.create(null), {
   dipakai: "Kategori tidak bisa dihapus karena dipakai transaksi atau budget.",
-};
+});
 
 const GROUPS = [
   { type: "income", title: "Pemasukan" },
@@ -30,7 +31,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
   const uses = categoryUseCounts();
 
   return (
-    <AppShell username={user.username} active="Pengaturan">
+    <AppShell username={user.username} active="Kategori">
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
         <div className="flex items-center gap-3">
           <Link
@@ -71,7 +72,7 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
                         <div className="flex shrink-0 items-center gap-1">
                           <Link
                             href={`/kategori/${c.id}`}
-                            className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#e6f4ef]"
+                            className="inline-flex h-10 sm:h-9 items-center rounded-lg px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#e6f4ef]"
                           >
                             Ubah
                           </Link>

@@ -1,0 +1,42 @@
+import { eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { tags, transactionTags } from "@/db/schema";
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+const MAX_TAGS = 10;
+const MAX_LENGTH = 24;
+
+/** "Liburan, Makan " → ["liburan", "makan"]. Lowercase, trimmed, no duplicates, at most 10 tags of 24 characters. */
+export function parseTags(raw: string): string[] {
+  const names = raw
+    .split(",")
+    .map((t) => t.trim().toLowerCase().replace(/\s+/g, " "))
+    .filter((t) => t.length > 0 && t.length <= MAX_LENGTH);
+  return [...new Set(names)].slice(0, MAX_TAGS);
+}
+
+/** Replaces the tags of one transaction. Call inside a db.transaction so the change is all or nothing. */
+export function setTransactionTags(tx: Tx, transactionId: number, names: string[]) {
+  tx.delete(transactionTags).where(eq(transactionTags.transactionId, transactionId)).run();
+  if (names.length === 0) return;
+
+  tx.insert(tags).values(names.map((name) => ({ name }))).onConflictDoNothing().run();
+  const ids = tx.select({ id: tags.id }).from(tags).where(inArray(tags.name, names)).all();
+  tx.insert(transactionTags).values(ids.map((t) => ({ transactionId, tagId: t.id }))).run();
+}
+
+/** Tags for many transactions in one query, keyed by transaction id. */
+export function tagsByTransaction(transactionIds: number[]) {
+  const map = new Map<number, string[]>();
+  if (transactionIds.length === 0) return map;
+
+  const rows = db
+    .select({ transactionId: transactionTags.transactionId, name: tags.name })
+    .from(transactionTags)
+    .innerJoin(tags, eq(transactionTags.tagId, tags.id))
+    .where(inArray(transactionTags.transactionId, transactionIds))
+    .all();
+  for (const r of rows) map.set(r.transactionId, [...(map.get(r.transactionId) ?? []), r.name]);
+  return map;
+}

@@ -6,6 +6,7 @@ import { AppShell } from "@/components/app-shell";
 import { RecordForm } from "@/components/record-form";
 import { db } from "@/db";
 import { accounts } from "@/db/schema";
+import { ACCOUNT_TYPE_OPTIONS } from "@/lib/account-type";
 import { requireUser } from "@/lib/session";
 
 export default async function EditAccountPage({ params }: { params: Promise<{ id: string }> }) {
@@ -36,6 +37,7 @@ export default async function EditAccountPage({ params }: { params: Promise<{ id
           fields={[
             { type: "text", name: "name", label: "Nama rekening", defaultValue: row.name, maxLength: 50 },
             { type: "amount", name: "initialBalance", label: "Saldo awal", defaultValue: row.initialBalance },
+            { type: "choice", name: "type", label: "Jenis", options: ACCOUNT_TYPE_OPTIONS, defaultValue: row.type },
           ]}
           submitLabel="Simpan perubahan"
           cancelHref="/rekening"

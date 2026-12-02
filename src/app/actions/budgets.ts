@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { db } from "@/db";
 import { budgets, categories, transactions } from "@/db/schema";
+import { shiftMonth } from "@/lib/ledger";
 import { requireUser } from "@/lib/session";
 
 const createSchema = z.object({
@@ -58,6 +59,29 @@ export async function updateBudgetLimit(id: number, formData: FormData): Promise
   if (!parsed.success) fail("isian", budget.month);
 
   db.update(budgets).set(parsed.data).where(eq(budgets.id, id)).run();
+  refresh();
+}
+
+const copySchema = z.object({ month: z.string().regex(/^\d{4}-\d{2}$/) });
+
+/** Copies last month's limits into the given month. Categories that already have a limit there are skipped. */
+export async function copyBudgets(formData: FormData): Promise<void> {
+  await requireUser();
+  const parsed = copySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) fail("isian");
+  const target = parsed.data.month;
+  const source = shiftMonth(target, -1);
+
+  db.transaction((tx) => {
+    const taken = new Set(
+      tx.select({ categoryId: budgets.categoryId }).from(budgets).where(eq(budgets.month, target)).all().map((r) => r.categoryId),
+    );
+    for (const b of tx.select().from(budgets).where(eq(budgets.month, source)).all()) {
+      if (!taken.has(b.categoryId)) {
+        tx.insert(budgets).values({ categoryId: b.categoryId, month: target, limitAmount: b.limitAmount }).run();
+      }
+    }
+  });
   refresh();
 }
 

@@ -1,0 +1,30 @@
+"use server";
+
+import { eq } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { db } from "@/db";
+import { tags } from "@/db/schema";
+import { requireUser } from "@/lib/session";
+import { parseTags } from "@/lib/tags";
+
+/** Renames a tag. Every transaction that uses it shows the new name. */
+export async function renameTag(id: number, formData: FormData): Promise<void> {
+  await requireUser();
+  const names = parseTags(String(formData.get("name") ?? ""));
+  if (names.length !== 1) redirect("/pengaturan/tag?error=isian");
+  const name = names[0];
+
+  const taken = db.select({ id: tags.id }).from(tags).where(eq(tags.name, name)).get();
+  if (taken && taken.id !== id) redirect("/pengaturan/tag?error=ada");
+
+  db.update(tags).set({ name }).where(eq(tags.id, id)).run();
+  revalidatePath("/", "layout");
+}
+
+/** Deletes a tag. Its links to transactions are removed by the cascade; the transactions stay. */
+export async function deleteTag(id: number): Promise<void> {
+  await requireUser();
+  db.delete(tags).where(eq(tags.id, id)).run();
+  revalidatePath("/", "layout");
+}

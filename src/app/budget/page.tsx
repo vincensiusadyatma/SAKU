@@ -1,5 +1,5 @@
 import { asc, eq } from "drizzle-orm";
-import { createBudget, deleteBudget, spendFromBudget, updateBudgetLimit } from "@/app/actions/budgets";
+import { copyBudgets, createBudget, deleteBudget, spendFromBudget, updateBudgetLimit } from "@/app/actions/budgets";
 import { AppShell } from "@/components/app-shell";
 import { Empty, Meter } from "@/components/finance-ui";
 import { AmountInput, ConfirmForm } from "@/components/record-form";
@@ -7,20 +7,21 @@ import { db } from "@/db";
 import { budgets, categories } from "@/db/schema";
 import { todayIso } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
-import { monthLabel, spentByCategory } from "@/lib/ledger";
+import { monthLabel, shiftMonth, spentByCategory } from "@/lib/ledger";
 import { loadAccounts, loadLedger } from "@/lib/ledger-data";
 import { requireUser } from "@/lib/session";
 
-const ERRORS: Record<string, string> = {
+// Prototype-less, so a query like ?error=constructor cannot match an inherited key.
+const ERRORS: Record<string, string> = Object.assign(Object.create(null), {
   isian: "Periksa lagi isian budget.",
   kategori: "Budget hanya bisa untuk kategori pengeluaran.",
   ada: "Kategori ini sudah punya budget di bulan tersebut.",
-};
+});
 
 const FIELD =
   "h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal focus-visible:outline-2 focus-visible:outline-[#007a5c]";
 const SUMMARY =
-  "inline-flex h-9 cursor-pointer list-none items-center rounded-lg bg-[#e6f4ef] px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#d5ebe2] [&::-webkit-details-marker]:hidden";
+  "inline-flex h-10 sm:h-9 cursor-pointer list-none items-center rounded-lg bg-[#e6f4ef] px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#d5ebe2] [&::-webkit-details-marker]:hidden";
 const SUBMIT =
   "h-11 rounded-xl bg-[#007a5c] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#00634a]";
 
@@ -63,6 +64,9 @@ export default async function BudgetPage({
     .filter((c) => !used.has(c.id));
 
   const accounts: Account[] = loadAccounts();
+
+  const prevMonth = shiftMonth(month, -1);
+  const prevCount = db.select({ id: budgets.id }).from(budgets).where(eq(budgets.month, prevMonth)).all().length;
 
   return (
     <AppShell username={user.username} active="Budget">
@@ -117,6 +121,18 @@ export default async function BudgetPage({
             </ul>
           )}
         </section>
+
+        {prevCount > 0 && (
+          <form action={copyBudgets} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+            <input type="hidden" name="month" value={month} />
+            <p className="text-sm text-slate-600">
+              {prevCount} batas dari {monthLabel(prevMonth, "long")} bisa disalin. Kategori yang sudah punya batas di bulan ini dilewati.
+            </p>
+            <button type="submit" className={`${SUBMIT} shrink-0`}>
+              Salin dari bulan lalu
+            </button>
+          </form>
+        )}
 
         <section aria-labelledby="new-budget-heading" className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5">
           <h2 id="new-budget-heading" className="font-semibold">

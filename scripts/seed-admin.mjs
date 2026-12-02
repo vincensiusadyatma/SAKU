@@ -7,7 +7,9 @@ import Database from "better-sqlite3";
 
 const scryptAsync = promisify(scrypt);
 const username = "admin";
-const password = process.env.SEED_ADMIN_PASSWORD ?? "12345678";
+// No default password: set SEED_ADMIN_PASSWORD, or a random one is generated and printed once.
+const password = process.env.SEED_ADMIN_PASSWORD || randomBytes(12).toString("base64url");
+const generated = !process.env.SEED_ADMIN_PASSWORD;
 
 mkdirSync("./data", { recursive: true });
 const sqlite = new Database("./data/saku.db");
@@ -24,5 +26,6 @@ if (exists) {
     .prepare("insert into users (username, password_hash) values (?, ?)")
     .run(username, `${salt.toString("hex")}:${key.toString("hex")}`);
   console.log(`User "${username}" dibuat.`);
+  if (generated) console.log(`Password acak: ${password}`);
 }
 sqlite.close();

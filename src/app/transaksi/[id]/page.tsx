@@ -7,6 +7,7 @@ import { TransactionForm } from "@/components/transaction-form";
 import { db } from "@/db";
 import { transactions } from "@/db/schema";
 import { getFormOptions } from "@/lib/transaction-options";
+import { tagsByTransaction } from "@/lib/tags";
 import { requireUser } from "@/lib/session";
 
 export default async function EditTransactionPage({ params }: { params: Promise<{ id: string }> }) {
@@ -48,6 +49,7 @@ export default async function EditTransactionPage({ params }: { params: Promise<
             categoryId: row.categoryId,
             toAccountId: row.toAccountId,
             note: row.note,
+            tags: tagsByTransaction([row.id]).get(row.id) ?? [],
           }}
           submitLabel="Simpan perubahan"
           cancelHref="/transaksi"

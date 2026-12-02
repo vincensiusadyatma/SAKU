@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { LoadingScreen } from "./loading-screen";
 
-const SPLASH_MS = 800;
+// Hides right after hydration. The fade-out (500ms) is the only delay.
+const SPLASH_MS = 0;
 
 /** Shown when the app opens. Mounted in the root layout, so route changes do not show it again. */
 export function AppSplash() {

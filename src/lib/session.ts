@@ -6,8 +6,8 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
+import { SESSION_COOKIE as COOKIE } from "@/lib/session-cookie";
 
-const COOKIE = "saku_session";
 const MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 // Only the hash is stored, so a leaked database file does not expose usable tokens.

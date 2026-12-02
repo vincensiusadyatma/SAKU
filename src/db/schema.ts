@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, integer, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
+import { check, integer, primaryKey, sqliteTable, text, unique } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -17,6 +17,7 @@ export const accounts = sqliteTable("accounts", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
   initialBalance: integer("initial_balance").notNull().default(0),
+  type: text("type", { enum: ["bank", "cash", "ewallet"] }).notNull().default("bank"),
 });
 
 export const categories = sqliteTable(
@@ -77,6 +78,42 @@ export const bills = sqliteTable(
     amount: integer("amount").notNull(), // Rupiah
     dueDate: text("due_date").notNull(), // YYYY-MM-DD
     paidOn: text("paid_on"), // YYYY-MM-DD, null while unpaid
+    // The expense created when the bill was paid. Null while unpaid. deleteTransaction unlinks it first,
+    // because the generated migration has no ON DELETE clause.
+    paymentTransactionId: integer("payment_transaction_id").references(() => transactions.id),
   },
   (t) => [check("bills_amount_check", sql`${t.amount} > 0`)],
+);
+
+export const tags = sqliteTable("tags", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull().unique(), // lowercase
+});
+
+export const transactionTags = sqliteTable(
+  "transaction_tags",
+  {
+    transactionId: integer("transaction_id").notNull().references(() => transactions.id, { onDelete: "cascade" }),
+    tagId: integer("tag_id").notNull().references(() => tags.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.transactionId, t.tagId] })],
+);
+
+// A template: one transaction is created per month, on dayOfMonth, from startMonth on. Income and expense only.
+export const recurring = sqliteTable(
+  "recurring",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    note: text("note").notNull(),
+    amount: integer("amount").notNull(),
+    accountId: integer("account_id").notNull().references(() => accounts.id),
+    categoryId: integer("category_id").notNull().references(() => categories.id),
+    dayOfMonth: integer("day_of_month").notNull(), // 1-28, so every month has that day
+    startMonth: text("start_month").notNull(), // YYYY-MM
+    lastMonth: text("last_month"), // YYYY-MM of the newest transaction created, null before the first
+  },
+  (t) => [
+    check("recurring_amount_check", sql`${t.amount} > 0`),
+    check("recurring_day_check", sql`${t.dayOfMonth} between 1 and 28`),
+  ],
 );

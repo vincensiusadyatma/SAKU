@@ -3,14 +3,16 @@ import { createAccount, deleteAccount } from "@/app/actions/accounts";
 import { AppShell } from "@/components/app-shell";
 import { Empty } from "@/components/finance-ui";
 import { ConfirmForm, RecordForm } from "@/components/record-form";
+import { ACCOUNT_TYPE_LABEL, ACCOUNT_TYPE_OPTIONS } from "@/lib/account-type";
 import { rupiah } from "@/lib/format";
 import { accountBalances } from "@/lib/ledger";
 import { accountUseCounts, loadAccounts, loadLedger } from "@/lib/ledger-data";
 import { requireUser } from "@/lib/session";
 
-const ERRORS: Record<string, string> = {
+// Prototype-less, so a query like ?error=constructor cannot match an inherited key.
+const ERRORS: Record<string, string> = Object.assign(Object.create(null), {
   dipakai: "Rekening tidak bisa dihapus karena dipakai transaksi.",
-};
+});
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const user = await requireUser();
@@ -51,14 +53,14 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
                     <div className="min-w-0">
                       <p className="truncate font-medium">{a.name}</p>
                       <p className="text-sm text-slate-500">
-                        Saldo awal {rupiah(a.initialBalance)} · {count} transaksi
+                        {ACCOUNT_TYPE_LABEL[a.type]} · Saldo awal {rupiah(a.initialBalance)} · {count} transaksi
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
                       <p className="mr-2 font-semibold tabular-nums">{rupiah(a.balance)}</p>
                       <Link
                         href={`/rekening/${a.id}`}
-                        className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#e6f4ef]"
+                        className="inline-flex h-10 sm:h-9 items-center rounded-lg px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#e6f4ef]"
                       >
                         Ubah
                       </Link>
@@ -82,6 +84,7 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
             fields={[
               { type: "text", name: "name", label: "Nama rekening", placeholder: "Contoh: Bank BCA", maxLength: 50 },
               { type: "amount", name: "initialBalance", label: "Saldo awal", defaultValue: 0 },
+              { type: "choice", name: "type", label: "Jenis", options: ACCOUNT_TYPE_OPTIONS, defaultValue: "bank" },
             ]}
             submitLabel="Tambah rekening"
             cancelHref="/pengaturan"

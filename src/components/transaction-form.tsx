@@ -21,6 +21,7 @@ type Props = {
     categoryId: number | null;
     toAccountId: number | null;
     note: string | null;
+    tags?: string[];
   };
   submitLabel: string;
   cancelHref: string;
@@ -182,6 +183,16 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
             className="h-12 rounded-xl border border-slate-200 bg-white px-4 font-normal placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
           />
         </label>
+        <label className="flex flex-col gap-2 text-sm font-medium text-slate-700 sm:col-span-2">
+          Tag
+          <input
+            name="tags"
+            maxLength={300}
+            placeholder="Pisahkan dengan koma, contoh: liburan, kerja"
+            defaultValue={defaults?.tags?.join(", ") ?? ""}
+            className="h-12 rounded-xl border border-slate-200 bg-white px-4 font-normal placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+          />
+        </label>
       </section>
 
       {state?.error && (
@@ -241,7 +252,7 @@ export function DeleteTransactionForm({ action }: { action: (formData: FormData)
     >
       <button
         type="submit"
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
+        className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
       >
         <Glyph name="trash" className="size-4" />
         Hapus

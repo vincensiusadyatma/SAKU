@@ -1,34 +1,68 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import Link from "next/link";
 import { deleteTransaction } from "@/app/actions/transactions";
 import { AppShell } from "@/components/app-shell";
 import { Empty, Glyph, IconBubble, KindBadge, signed, type Kind } from "@/components/finance-ui";
+import { Pagination } from "@/components/pagination";
 import { DeleteTransactionForm } from "@/components/transaction-form";
 import { db } from "@/db";
-import { accounts, categories, transactions } from "@/db/schema";
+import { accounts, categories, tags, transactions, transactionTags } from "@/db/schema";
+import { formatDate, todayIso } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
+import { accountBalances } from "@/lib/ledger";
+import { loadAccounts, loadLedger } from "@/lib/ledger-data";
+import { pageInfo, pageParam, PAGE_SIZE } from "@/lib/pagination";
+import { materializeRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
+import { tagsByTransaction } from "@/lib/tags";
 
-const PAGE_SIZE = 10;
 const KINDS = ["income", "expense", "transfer"] as const;
 
-const fmtDate = (date: string) =>
-  new Date(`${date}T00:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
-
-type SearchParams = { month?: string; kind?: string; q?: string; page?: string };
+type SearchParams = { month?: string; kind?: string; q?: string; tag?: string; page?: string };
 
 export default async function TransactionsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireUser();
   const sp = await searchParams;
+  materializeRecurring(todayIso());
 
   const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? (sp.month as string) : "";
   const kind = (KINDS as readonly string[]).includes(sp.kind ?? "") ? (sp.kind as Kind) : "";
-  const q = (sp.q ?? "").trim().slice(0, 50);
-  const pageNo = Math.max(1, Number.parseInt(sp.page ?? "1", 10) || 1);
+  // % and _ are LIKE wildcards. Dropping them makes the search match the text literally.
+  const q = (sp.q ?? "").trim().slice(0, 50).replace(/[%_]/g, "");
+  const tag = (sp.tag ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 24);
+
+  // Filters run in SQL, so only one page of rows is read.
+  const monthCond = month ? like(transactions.date, `${month}%`) : undefined;
+  const tagCond = tag
+    ? inArray(
+        transactions.id,
+        db
+          .select({ id: transactionTags.transactionId })
+          .from(transactionTags)
+          .innerJoin(tags, eq(transactionTags.tagId, tags.id))
+          .where(eq(tags.name, tag)),
+      )
+    : undefined;
+  const kindCond =
+    kind === "transfer"
+      ? isNotNull(transactions.toAccountId)
+      : kind === "income" || kind === "expense"
+        ? and(isNull(transactions.toAccountId), eq(categories.type, kind))
+        : undefined;
+  const searchCond = q ? or(like(transactions.note, `%${q}%`), like(categories.name, `%${q}%`)) : undefined;
+  const filterCond = and(monthCond, kindCond, searchCond, tagCond);
+
+  const { total } = db
+    .select({ total: count() })
+    .from(transactions)
+    .leftJoin(categories, eq(transactions.categoryId, categories.id))
+    .where(filterCond)
+    .get() ?? { total: 0 };
+  const info = pageInfo(total, pageParam(sp.page));
 
   const toAccount = alias(accounts, "to_account");
-  const rows = db
+  const pageRows = db
     .select({
       id: transactions.id,
       date: transactions.date,
@@ -45,57 +79,43 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
     .leftJoin(toAccount, eq(transactions.toAccountId, toAccount.id))
+    .where(filterCond)
     .orderBy(desc(transactions.date), desc(transactions.id))
+    .limit(PAGE_SIZE)
+    .offset(info.offset)
     .all()
     .map((r) => ({
       ...r,
       kind: (r.toAccountId !== null ? "transfer" : r.categoryType === "income" ? "income" : "expense") as Kind,
     }));
+  const pageTags = tagsByTransaction(pageRows.map((r) => r.id));
 
-  const accountRows = db
-    .select({ id: accounts.id, name: accounts.name, initialBalance: accounts.initialBalance })
-    .from(accounts)
-    .orderBy(asc(accounts.name))
-    .all();
-
-  // Balances always use all transactions, whatever the filter.
-  const balances = new Map(accountRows.map((a) => [a.id, a.initialBalance]));
-  const shift = (id: number, delta: number) => balances.set(id, (balances.get(id) ?? 0) + delta);
-  for (const r of rows) {
-    if (r.kind === "transfer" && r.toAccountId !== null) {
-      shift(r.accountId, -r.amount);
-      shift(r.toAccountId, r.amount);
-    } else if (r.kind === "income") {
-      shift(r.accountId, r.amount);
-    } else if (r.kind === "expense") {
-      shift(r.accountId, -r.amount);
-    }
-  }
-  const totalBalance = [...balances.values()].reduce((sum, v) => sum + v, 0);
-
-  // Summary and list follow the month filter. Transfers are excluded from income and expense totals.
-  const periodRows = month ? rows.filter((r) => r.date.startsWith(month)) : rows;
-  const income = periodRows.filter((r) => r.kind === "income").reduce((sum, r) => sum + r.amount, 0);
-  const expense = periodRows.filter((r) => r.kind === "expense").reduce((sum, r) => sum + r.amount, 0);
+  // Summary follows the month filter only. Transfers are excluded from income and expense.
+  const totals = db
+    .select({
+      income: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'income' then ${transactions.amount} end), 0)`,
+      expense: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'expense' then ${transactions.amount} end), 0)`,
+    })
+    .from(transactions)
+    .leftJoin(categories, eq(transactions.categoryId, categories.id))
+    .where(monthCond)
+    .get() ?? { income: 0, expense: 0 };
+  const income = totals.income;
+  const expense = totals.expense;
   const net = income - expense;
 
-  // shortcut: filter and paginate in memory. Move to SQL LIMIT/OFFSET when rows reach thousands.
-  const needle = q.toLowerCase();
-  const filtered = periodRows.filter(
-    (r) =>
-      (!kind || r.kind === kind) &&
-      (!needle || `${r.note ?? ""} ${r.categoryName ?? ""}`.toLowerCase().includes(needle)),
-  );
-  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const current = Math.min(pageNo, pages);
-  const pageRows = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
-  const isFiltered = Boolean(month || kind || q);
+  // Balances always use every transaction, whatever the filter.
+  const balances = accountBalances(loadAccounts(), loadLedger());
+  const totalBalance = balances.reduce((sum, a) => sum + a.balance, 0);
+
+  const isFiltered = Boolean(month || kind || q || tag);
 
   const pageHref = (p: number) => {
     const params = new URLSearchParams();
     if (month) params.set("month", month);
     if (kind) params.set("kind", kind);
     if (q) params.set("q", q);
+    if (tag) params.set("tag", tag);
     if (p > 1) params.set("page", String(p));
     const qs = params.toString();
     return qs ? `/transaksi?${qs}` : "/transaksi";
@@ -109,13 +129,21 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             <h1 className="text-2xl font-semibold tracking-tight">Transaksi</h1>
             {month && <p className="text-sm text-slate-500">Periode {month}</p>}
           </div>
-          <Link
-            href="/transaksi/baru"
-            className="inline-flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#007a5c] px-4 text-sm font-semibold text-white shadow-lg shadow-[#007a5c]/20 transition-colors hover:bg-[#00634a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#007a5c]"
-          >
-            <Glyph name="plus" className="size-4" />
-            Tambah
-          </Link>
+          <div className="flex shrink-0 items-center gap-2">
+            <a
+              href={`/transaksi/export?month=${month || todayIso().slice(0, 7)}`}
+              className="inline-flex h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+            >
+              Export CSV
+            </a>
+            <Link
+              href="/transaksi/baru"
+              className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#007a5c] px-4 text-sm font-semibold text-white shadow-lg shadow-[#007a5c]/20 transition-colors hover:bg-[#00634a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#007a5c]"
+            >
+              <Glyph name="plus" className="size-4" />
+              Tambah
+            </Link>
+          </div>
         </header>
 
         <section aria-label="Ringkasan" className="grid gap-4 sm:grid-cols-3">
@@ -156,27 +184,24 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             </h2>
             <p className="text-sm font-medium tabular-nums text-slate-800">{rupiah(totalBalance)}</p>
           </div>
-          {accountRows.length === 0 ? (
+          {balances.length === 0 ? (
             <Empty title="Belum ada rekening" />
           ) : (
             <ul className="flex flex-col divide-y divide-slate-100">
-              {accountRows.map((a) => {
-                const balance = balances.get(a.id) ?? 0;
-                return (
-                  <li key={a.id} className="flex items-center justify-between gap-3 py-3">
-                    <span className="flex items-center gap-3">
-                      <span className="flex size-9 items-center justify-center rounded-full bg-[#e6f4ef] text-[#007a5c]">
-                        <Glyph name="wallet" className="size-4" />
-                      </span>
-                      <span className="font-medium">{a.name}</span>
-                      {balance < 0 && (
-                        <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">Saldo minus</span>
-                      )}
+              {balances.map((a) => (
+                <li key={a.id} className="flex items-center justify-between gap-3 py-3">
+                  <span className="flex items-center gap-3">
+                    <span className="flex size-9 items-center justify-center rounded-full bg-[#e6f4ef] text-[#007a5c]">
+                      <Glyph name="wallet" className="size-4" />
                     </span>
-                    <span className={`font-semibold tabular-nums ${balance < 0 ? "text-red-700" : ""}`}>{rupiah(balance)}</span>
-                  </li>
-                );
-              })}
+                    <span className="font-medium">{a.name}</span>
+                    {a.balance < 0 && (
+                      <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700">Saldo minus</span>
+                    )}
+                  </span>
+                  <span className={`font-semibold tabular-nums ${a.balance < 0 ? "text-red-700" : ""}`}>{rupiah(a.balance)}</span>
+                </li>
+              ))}
             </ul>
           )}
         </section>
@@ -187,9 +212,9 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
               <h2 id="list-heading" className="font-semibold">
                 Riwayat transaksi
               </h2>
-              <p className="text-xs text-slate-500">{filtered.length} transaksi</p>
+              <p className="text-xs text-slate-500">{total} transaksi</p>
             </div>
-            <form method="get" action="/transaksi" className="grid gap-2 sm:grid-cols-[auto_auto_1fr_auto]">
+            <form method="get" action="/transaksi" className="grid gap-2 sm:grid-cols-[auto_auto_1fr_8rem_auto]">
               <input
                 type="month"
                 name="month"
@@ -216,6 +241,14 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                 aria-label="Cari"
                 className="h-10 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
               />
+              <input
+                type="text"
+                name="tag"
+                defaultValue={tag}
+                placeholder="Tag"
+                aria-label="Tag"
+                className="h-10 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+              />
               <div className="flex gap-2">
                 <button
                   type="submit"
@@ -235,7 +268,56 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             </form>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Phones get cards. The table is for wider screens only, so nothing has to scroll sideways. */}
+          {pageRows.length === 0 ? (
+            <div className="sm:hidden">
+              {isFiltered ? (
+                <Empty title="Tidak ada transaksi yang cocok">Coba ubah bulan, jenis, atau kata pencarian.</Empty>
+              ) : (
+                <Empty title="Belum ada transaksi">Tekan “Tambah” untuk mulai mencatat.</Empty>
+              )}
+            </div>
+          ) : (
+            <ul className="divide-y divide-slate-100 sm:hidden">
+              {pageRows.map((t) => {
+                const isTransfer = t.kind === "transfer";
+                const amountClass = t.kind === "income" ? "text-[#007a5c]" : t.kind === "expense" ? "text-red-700" : "text-slate-800";
+                return (
+                  <li key={t.id} className="flex flex-col gap-3 px-4 py-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <IconBubble kind={t.kind} size="size-9" />
+                        <div className="min-w-0">
+                          <p className="truncate font-medium">{t.note || (isTransfer ? "Transfer" : t.categoryName)}</p>
+                          <p className="truncate text-xs text-slate-500">
+                            {formatDate(t.date)} · {isTransfer ? `${t.accountName} → ${t.toAccountName}` : t.accountName}
+                          </p>
+                          {pageTags.get(t.id)?.map((name) => (
+                            <span key={name} className="mr-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                              #{name}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                      <p className={`shrink-0 font-semibold tabular-nums ${amountClass}`}>{signed(t.kind, t.amount)}</p>
+                    </div>
+                    <div className="flex items-center justify-end gap-1">
+                      <Link
+                        href={`/transaksi/${t.id}`}
+                        className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#e6f4ef]"
+                      >
+                        <Glyph name="pencil" className="size-4" />
+                        Edit
+                      </Link>
+                      <DeleteTransactionForm action={deleteTransaction.bind(null, t.id)} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full min-w-[640px] text-sm">
               <thead className="bg-slate-50 text-left text-slate-500">
                 <tr>
@@ -253,13 +335,18 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                   const amountClass = t.kind === "income" ? "text-[#007a5c]" : t.kind === "expense" ? "text-red-700" : "text-slate-800";
                   return (
                     <tr key={t.id} className="transition-colors hover:bg-slate-50">
-                      <td className="whitespace-nowrap px-5 py-3 text-slate-600">{fmtDate(t.date)}</td>
+                      <td className="whitespace-nowrap px-5 py-3 text-slate-600">{formatDate(t.date)}</td>
                       <td className="px-5 py-3">
                         <div className="flex items-center gap-3">
                           <IconBubble kind={t.kind} size="size-8" />
                           <span className="min-w-0">
                             <span className="block truncate font-medium">{t.note || (isTransfer ? "Transfer" : t.categoryName)}</span>
                             {!isTransfer && t.note && <span className="block text-xs text-slate-500">{t.categoryName}</span>}
+                            {pageTags.get(t.id)?.map((name) => (
+                              <span key={name} className="mr-1 inline-block rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">
+                                #{name}
+                              </span>
+                            ))}
                           </span>
                         </div>
                       </td>
@@ -284,7 +371,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                         <div className="flex items-center justify-end gap-1">
                           <Link
                             href={`/transaksi/${t.id}`}
-                            className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#e6f4ef]"
+                            className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#e6f4ef]"
                           >
                             <Glyph name="pencil" className="size-4" />
                             Edit
@@ -310,27 +397,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
             </table>
           </div>
 
-          {pages > 1 && (
-            <nav aria-label="Halaman" className="flex items-center justify-between gap-3 border-t border-slate-200 px-5 py-3 text-sm">
-              {current > 1 ? (
-                <Link href={pageHref(current - 1)} className="rounded-lg px-3 py-2 font-medium text-[#007a5c] hover:bg-[#e6f4ef]">
-                  ← Sebelumnya
-                </Link>
-              ) : (
-                <span className="px-3 py-2 text-slate-400">← Sebelumnya</span>
-              )}
-              <span className="text-slate-500">
-                Halaman {current} dari {pages}
-              </span>
-              {current < pages ? (
-                <Link href={pageHref(current + 1)} className="rounded-lg px-3 py-2 font-medium text-[#007a5c] hover:bg-[#e6f4ef]">
-                  Berikutnya →
-                </Link>
-              ) : (
-                <span className="px-3 py-2 text-slate-400">Berikutnya →</span>
-              )}
-            </nav>
-          )}
+          <Pagination page={info.page} pages={info.pages} href={pageHref} />
         </section>
       </main>
     </AppShell>

@@ -1,9 +1,13 @@
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accounts, budgets, categories, transactions } from "@/db/schema";
+import { todayIso } from "@/lib/dates";
 import type { LedgerRow } from "@/lib/ledger";
+import { materializeRecurring } from "@/lib/recurring";
 
 export function loadLedger(): LedgerRow[] {
+  // Every page that needs balances or month totals reads through here, so due recurring entries appear first.
+  materializeRecurring(todayIso());
   return db
     .select({
       date: transactions.date,
@@ -32,7 +36,7 @@ export function loadLedger(): LedgerRow[] {
 
 export function loadAccounts() {
   return db
-    .select({ id: accounts.id, name: accounts.name, initialBalance: accounts.initialBalance })
+    .select({ id: accounts.id, name: accounts.name, initialBalance: accounts.initialBalance, type: accounts.type })
     .from(accounts)
     .orderBy(asc(accounts.name))
     .all();

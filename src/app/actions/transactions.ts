@@ -5,7 +5,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { db } from "@/db";
-import { categories, transactions } from "@/db/schema";
+import { bills, categories, transactions } from "@/db/schema";
+import { parseTags, setTransactionTags } from "@/lib/tags";
 import { requireUser } from "@/lib/session";
 
 export type TransactionState = { error: string } | undefined;
@@ -19,6 +20,7 @@ const transactionSchema = z
     categoryId: z.coerce.number().int().positive().optional(),
     toAccountId: z.coerce.number().int().positive().optional(),
     note: z.string().trim().max(200).optional().transform((v) => v || null),
+    tags: z.string().max(300).optional().transform((v) => parseTags(v ?? "")),
   })
   .superRefine((v, ctx) => {
     if (v.kind === "transfer") {
@@ -55,31 +57,41 @@ function refresh() {
 function parse(formData: FormData) {
   const parsed = transactionSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success || !categoryMatches(parsed.data)) return null;
-  return toRow(parsed.data);
+  return { row: toRow(parsed.data), tags: parsed.data.tags };
 }
 
 export async function createTransaction(_prev: TransactionState, formData: FormData): Promise<TransactionState> {
   await requireUser();
-  const row = parse(formData);
-  if (!row) return invalid;
+  const input = parse(formData);
+  if (!input) return invalid;
 
-  db.insert(transactions).values(row).run();
+  db.transaction((tx) => {
+    const { id } = tx.insert(transactions).values(input.row).returning({ id: transactions.id }).get();
+    setTransactionTags(tx, id, input.tags);
+  });
   refresh();
   redirect("/transaksi");
 }
 
 export async function updateTransaction(id: number, _prev: TransactionState, formData: FormData): Promise<TransactionState> {
   await requireUser();
-  const row = parse(formData);
-  if (!row) return invalid;
+  const input = parse(formData);
+  if (!input) return invalid;
 
-  db.update(transactions).set(row).where(eq(transactions.id, id)).run();
+  db.transaction((tx) => {
+    tx.update(transactions).set(input.row).where(eq(transactions.id, id)).run();
+    setTransactionTags(tx, id, input.tags);
+  });
   refresh();
   redirect("/transaksi");
 }
 
+/** A bill paid with this expense becomes unpaid again, so the bill and the balance stay in step. */
 export async function deleteTransaction(id: number): Promise<void> {
   await requireUser();
-  db.delete(transactions).where(eq(transactions.id, id)).run();
+  db.transaction((tx) => {
+    tx.update(bills).set({ paidOn: null, paymentTransactionId: null }).where(eq(bills.paymentTransactionId, id)).run();
+    tx.delete(transactions).where(eq(transactions.id, id)).run();
+  });
   refresh();
 }

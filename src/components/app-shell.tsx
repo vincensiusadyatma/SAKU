@@ -139,7 +139,7 @@ export function AppShell({ username, active, children }: { username: string; act
           <form action={logout}>
             <button
               type="submit"
-              className="h-9 rounded-lg border border-slate-200 px-3 text-sm font-medium transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+              className="h-10 sm:h-9 rounded-lg border border-slate-200 px-3 text-sm font-medium transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
             >
               Keluar
             </button>
@@ -152,7 +152,7 @@ export function AppShell({ username, active, children }: { username: string; act
 
       <nav
         aria-label="Navigasi bawah"
-        className="fixed inset-x-0 bottom-0 z-10 flex justify-center gap-1 border-t border-[#dfe9e4] bg-white px-2 py-2 lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-10 flex justify-center gap-1 border-t border-[#dfe9e4] bg-white px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] lg:hidden"
       >
         {navItems.map((item) => {
           const isActive = item.label === active;

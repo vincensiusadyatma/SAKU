@@ -77,7 +77,7 @@ export function AuthForm() {
         </section>
 
         <div
-          className={`${started ? "flex" : "hidden"} h-dvh flex-col overflow-hidden lg:grid lg:h-dvh lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]`}
+          className={`${started ? "flex" : "hidden"} h-dvh flex-col overflow-y-auto lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:overflow-hidden`}
         >
           <aside className="relative hidden flex-col justify-between overflow-hidden bg-linear-to-br from-[#00875f] via-[#00694f] to-[#003f2e] p-14 text-white lg:flex">
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_85%_15%,rgba(255,255,255,0.14),transparent_45%)]" />
@@ -90,7 +90,7 @@ export function AuthForm() {
             </div>
           </aside>
 
-          <div className="relative flex min-h-0 flex-1 flex-col justify-center bg-[#f6f9f7] lg:flex-none lg:flex-1 lg:p-10">
+          <div className="relative flex min-h-0 flex-1 flex-col justify-start bg-[#f6f9f7] pt-16 pb-8 lg:flex-none lg:flex-1 lg:justify-center lg:p-10">
             <button
               type="button"
               onClick={back}

@@ -6,13 +6,15 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { db } from "@/db";
 import { accounts } from "@/db/schema";
-import { accountUseCounts } from "@/lib/ledger-data";
+import { ACCOUNT_TYPES } from "@/lib/account-type";
 import type { FormState } from "@/lib/form-state";
+import { accountUseCounts } from "@/lib/ledger-data";
 import { requireUser } from "@/lib/session";
 
 const accountSchema = z.object({
   name: z.string().trim().min(1).max(50),
   initialBalance: z.coerce.number().int().nonnegative(),
+  type: z.enum(ACCOUNT_TYPES),
 });
 
 const invalid: FormState = { error: "Periksa lagi isian rekening." };

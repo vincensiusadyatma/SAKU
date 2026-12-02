@@ -8,6 +8,7 @@ export type Field =
   | { type: "text"; name: string; label: string; defaultValue?: string; placeholder?: string; maxLength?: number }
   | { type: "amount"; name: string; label: string; defaultValue?: number }
   | { type: "date"; name: string; label: string; defaultValue?: string }
+  | { type: "password"; name: string; label: string; defaultValue?: string }
   | {
       type: "choice";
       name: string;
@@ -102,7 +103,7 @@ function FieldInput({ field }: { field: Field }) {
       {field.label}
       <input
         name={field.name}
-        type={field.type === "date" ? "date" : "text"}
+        type={field.type === "date" ? "date" : field.type === "password" ? "password" : "text"}
         required
         maxLength={field.type === "text" ? field.maxLength : undefined}
         placeholder={field.type === "text" ? field.placeholder : undefined}
@@ -158,7 +159,7 @@ export function ConfirmForm({
     >
       <button
         type="submit"
-        className="inline-flex h-9 items-center rounded-lg px-3 text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
+        className="inline-flex h-10 sm:h-9 items-center rounded-lg px-3 text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
       >
         {label}
       </button>

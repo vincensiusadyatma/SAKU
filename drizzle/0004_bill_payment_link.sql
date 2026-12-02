@@ -1,0 +1,1 @@
+ALTER TABLE `bills` ADD `payment_transaction_id` integer REFERENCES transactions(id);

@@ -29,6 +29,27 @@
       "when": 1796179731360,
       "tag": "0003_lucky_lord_hawal",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796183229269,
+      "tag": "0004_bill_payment_link",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796183515121,
+      "tag": "0005_account_type",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796184169726,
+      "tag": "0006_tags_recurring",
+      "breakpoints": true
     }
   ]
 }

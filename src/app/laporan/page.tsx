@@ -1,5 +1,5 @@
 import { AppShell } from "@/components/app-shell";
-import { CashflowChart } from "@/components/dashboard/charts";
+import { CashflowChart } from "@/components/dashboard/charts-lazy";
 import { Empty, Meter } from "@/components/finance-ui";
 import { db } from "@/db";
 import { bills } from "@/db/schema";
