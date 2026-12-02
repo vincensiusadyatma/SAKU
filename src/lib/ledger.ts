@@ -60,6 +60,16 @@ export function categoryTotals(rows: LedgerRow[], month: string, kind: "income" 
   return [...totals].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
 }
 
+/** Expense total per category id in one month. Transfers and income are skipped. */
+export function spentByCategory(rows: LedgerRow[], month: string) {
+  const totals = new Map<number, number>();
+  for (const r of rows) {
+    if (r.kind !== "expense" || r.categoryId === null || monthOf(r.date) !== month) continue;
+    totals.set(r.categoryId, (totals.get(r.categoryId) ?? 0) + r.amount);
+  }
+  return totals;
+}
+
 /** The `count` months ending at endMonth, oldest first. */
 export function monthlyTrend(rows: LedgerRow[], endMonth: string, count: number) {
   return Array.from({ length: count }, (_, i) => {

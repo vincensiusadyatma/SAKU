@@ -10,8 +10,8 @@ export function LoadingScreen({ label = "Memuat...", visible = true }: { label?:
     <div
       role="status"
       aria-live="polite"
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 bg-[#00805f] font-sans text-white transition-[opacity,visibility] duration-300 ease-out ${
-        visible ? "opacity-100 motion-safe:animate-[fade-in_300ms_ease-out]" : "pointer-events-none invisible opacity-0"
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 bg-[#00805f] font-sans text-white transition-[opacity,visibility] duration-500 ease-in-out ${
+        visible ? "opacity-100 motion-safe:animate-[fade-in_500ms_ease-in-out]" : "pointer-events-none invisible opacity-0"
       }`}
     >
       <PocketArt className="h-36 w-auto motion-safe:animate-pulse" />

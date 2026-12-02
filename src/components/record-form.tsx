@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useId, useState } from "react";
 import type { FormState } from "@/lib/form-state";
 
 export type Field =
@@ -113,9 +113,9 @@ function FieldInput({ field }: { field: Field }) {
   );
 }
 
-function AmountInput({ name, label, defaultValue }: { name: string; label: string; defaultValue?: number }) {
+export function AmountInput({ name, label, defaultValue }: { name: string; label: string; defaultValue?: number }) {
   const [digits, setDigits] = useState(defaultValue !== undefined ? String(defaultValue) : "");
-  const id = `amount-${name}`;
+  const id = useId();
 
   return (
     <div className="flex flex-col gap-2">
