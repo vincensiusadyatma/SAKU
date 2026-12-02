@@ -1,12 +1,18 @@
 import { PocketArt } from "./pocket-art";
 
-/** Full-screen loading state. Motion is skipped when the user prefers reduced motion. */
-export function LoadingScreen({ label = "Memuat..." }: { label?: string }) {
+/**
+ * Full-screen loading state. Fades in on mount and fades out when `visible` turns false,
+ * so keep it mounted and toggle `visible` instead of unmounting it.
+ * Motion is skipped when the user prefers reduced motion.
+ */
+export function LoadingScreen({ label = "Memuat...", visible = true }: { label?: string; visible?: boolean }) {
   return (
     <div
       role="status"
       aria-live="polite"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 bg-[#00805f] font-sans text-white"
+      className={`fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 bg-[#00805f] font-sans text-white transition-[opacity,visibility] duration-300 ease-out ${
+        visible ? "opacity-100 motion-safe:animate-[fade-in_300ms_ease-out]" : "pointer-events-none invisible opacity-0"
+      }`}
     >
       <PocketArt className="h-36 w-auto motion-safe:animate-pulse" />
       <p className="text-3xl font-bold tracking-tight">Saku</p>

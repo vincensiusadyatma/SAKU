@@ -53,7 +53,7 @@ export function AuthForm() {
   return (
     // The reference design is light only, so this screen does not follow dark mode.
     <>
-      {pending && <LoadingScreen label="Memproses..." />}
+      <LoadingScreen visible={pending} label="Memproses..." />
       <main className="flex h-dvh flex-col overflow-hidden bg-[#f6f9f7] font-sans text-[#10261f] scheme-light selection:bg-[#bfe9d8] lg:block lg:h-dvh lg:overflow-hidden">
         {/* Mobile welcome screen */}
         <section className={`${started ? "hidden" : "flex"} h-dvh flex-col overflow-hidden bg-[#00805f] lg:hidden`}>

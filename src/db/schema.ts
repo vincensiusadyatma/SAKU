@@ -39,11 +39,20 @@ export const transactions = sqliteTable(
     date: text("date").notNull(), // YYYY-MM-DD
     amount: integer("amount").notNull(), // Rupiah
     accountId: integer("account_id").notNull().references(() => accounts.id),
-    categoryId: integer("category_id").notNull().references(() => categories.id),
+    // Income or expense: categoryId set, toAccountId null. Transfer: the reverse.
+    categoryId: integer("category_id").references(() => categories.id),
+    toAccountId: integer("to_account_id").references(() => accounts.id),
     note: text("note"),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   },
-  (t) => [check("transactions_amount_check", sql`${t.amount} > 0`)],
+  (t) => [
+    check("transactions_amount_check", sql`${t.amount} > 0`),
+    check(
+      "transactions_kind_check",
+      sql`(${t.toAccountId} is null and ${t.categoryId} is not null)
+        or (${t.toAccountId} is not null and ${t.categoryId} is null and ${t.toAccountId} <> ${t.accountId})`,
+    ),
+  ],
 );
 
 export const budgets = sqliteTable(
