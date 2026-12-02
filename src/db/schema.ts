@@ -68,3 +68,15 @@ export const budgets = sqliteTable(
     check("budgets_limit_check", sql`${t.limitAmount} > 0`),
   ],
 );
+
+export const bills = sqliteTable(
+  "bills",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    title: text("title").notNull(),
+    amount: integer("amount").notNull(), // Rupiah
+    dueDate: text("due_date").notNull(), // YYYY-MM-DD
+    paidOn: text("paid_on"), // YYYY-MM-DD, null while unpaid
+  },
+  (t) => [check("bills_amount_check", sql`${t.amount} > 0`)],
+);

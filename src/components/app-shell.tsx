@@ -7,10 +7,11 @@ import { PocketArt } from "@/components/pocket-art";
 const navItems = [
   { label: "Dashboard", href: "/", d: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z" },
   { label: "Transaksi", href: "/transaksi", d: "M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3" },
-  { label: "Kategori", d: "M21 12A9 9 0 1 1 12 3v9z" },
+  { label: "Tagihan", href: "/tagihan", d: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" },
+  { label: "Kategori", href: "/kategori", d: "M21 12A9 9 0 1 1 12 3v9z" },
   { label: "Budget", d: "M3 6h18v14H3zM3 10h18M16 15h2" },
-  { label: "Laporan", d: "M3 3v18h18M7 15l4-4 3 3 5-6" },
-  { label: "Pengaturan", d: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" },
+  { label: "Laporan", href: "/laporan", d: "M3 3v18h18M7 15l4-4 3 3 5-6" },
+  { label: "Pengaturan", href: "/pengaturan", d: "M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6" },
 ];
 
 function NavIcon({ d }: { d: string }) {
@@ -87,7 +88,7 @@ export function AppShell({ username, active, children }: { username: string; act
       >
         {navItems.map((item) => {
           const isActive = item.label === active;
-          const className = `flex w-14 items-center justify-center rounded-xl py-3 ${
+          const className = `flex min-w-0 max-w-14 flex-1 items-center justify-center rounded-xl py-3 ${
             isActive ? "bg-[#e6f4ef] text-[#007a5c]" : "text-slate-400"
           }`;
           const content = (
