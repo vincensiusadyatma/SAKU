@@ -6,7 +6,10 @@ import { requireUser } from "@/lib/session";
 const TABLE_LABEL: Record<BackupTable, string> = {
   accounts: "Rekening",
   categories: "Kategori",
+  tags: "Tag",
+  recurring: "Transaksi berulang",
   transactions: "Transaksi",
+  transaction_tags: "Tag transaksi",
   budgets: "Budget",
   bills: "Tagihan",
 };
@@ -37,7 +40,7 @@ export default async function BackupPage() {
             Semua data (SQL)
           </h2>
           <p className="mt-1 text-sm text-slate-500">
-            Satu file untuk semua tabel. Bisa dipulihkan ke database kosong dengan <code>sqlite3 saku.db &lt; file.sql</code>.
+            Satu file untuk semua tabel (data saja). Pulihkan ke database kosong yang sudah dimigrasi (<code>npm run db:migrate</code>), lalu jalankan file ini di SQL editor Supabase.
           </p>
           <a
             href="/backup?format=sql"

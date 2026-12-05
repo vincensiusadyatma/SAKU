@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { updateRecurring } from "@/app/actions/recurring";
@@ -26,14 +26,17 @@ export default async function EditRecurringPage({
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const row = db.select().from(recurring).where(eq(recurring.id, id)).get();
+  const [row] = await db
+    .select()
+    .from(recurring)
+    .where(and(eq(recurring.id, id), eq(recurring.userId, user.id)));
   if (!row) notFound();
 
-  const accountOptions = loadAccounts();
-  const categoryOptions = db
+  const accountOptions = await loadAccounts(user.id);
+  const categoryOptions = await db
     .select({ id: categories.id, name: categories.name, type: categories.type })
     .from(categories)
-    .all();
+    .where(eq(categories.userId, user.id));
 
   return (
     <AppShell username={user.username} active="Pengaturan">

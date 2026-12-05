@@ -1,16 +1,20 @@
 import { desc, eq } from "drizzle-orm";
+import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import type { CategoryPoint } from "@/components/dashboard/charts";
 import { CashflowChart, CategoryDonut } from "@/components/dashboard/charts-lazy";
 import { Empty } from "@/components/finance-ui";
+import { ReminderNotifier } from "@/components/reminder-notifier";
 import { db } from "@/db";
 import { bills, categories, transactions } from "@/db/schema";
 import { ACCOUNT_TYPE_LABEL } from "@/lib/account-type";
 import { daysBetween, formatDate, todayIso } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
 import { buildInsights } from "@/lib/insights";
-import { accountBalances, categoryTotals, monthLabel, monthlyTrend, monthTotals } from "@/lib/ledger";
-import { loadAccounts, loadLedger } from "@/lib/ledger-data";
+import { monthLabel, shiftMonth } from "@/lib/ledger";
+import { loadAccounts } from "@/lib/ledger-data";
+import { accountDeltas, categoryFlow, flowByMonth, withBalances } from "@/lib/ledger-sql";
+import { materializeRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
 
 // Chart colors follow spending order. Categories past the list share the last color.
@@ -21,27 +25,41 @@ export default async function Home() {
   const today = todayIso();
   const month = today.slice(0, 7);
 
-  const rows = loadLedger();
-  const accounts = accountBalances(loadAccounts(), rows);
+  await materializeRecurring(user.id, today);
+  const accounts = withBalances(await loadAccounts(user.id), await accountDeltas(user.id));
   const totalBalance = accounts.reduce((sum, a) => sum + a.balance, 0);
-  const totals = monthTotals(rows, month);
 
-  const cashflow = monthlyTrend(rows, month, 6).map((p) => ({
-    month: monthLabel(p.month),
-    income: p.income,
-    expense: p.expense,
+  // One query for the six months shown and the month before, so the trend and the insights share it.
+  const flows = await flowByMonth(user.id, `${shiftMonth(month, -5)}-01`, `${month}-31`);
+  const flowOf = (m: string) => flows.get(m) ?? { income: 0, expense: 0 };
+  const totals = flowOf(month);
+
+  const cashflow = Array.from({ length: 6 }, (_, i) => shiftMonth(month, i - 5)).map((m) => ({
+    month: monthLabel(m),
+    ...flowOf(m),
   }));
-  const spending: CategoryPoint[] = categoryTotals(rows, month, "expense").map((c, i) => ({
+  const byCategory = await categoryFlow(user.id, `${month}-01`, `${month}-31`, "expense");
+  const spending: CategoryPoint[] = byCategory.map((c, i) => ({
     ...c,
     color: PALETTE[Math.min(i, PALETTE.length - 1)],
   }));
 
-  const allBills = db.select().from(bills).all();
+  const allBills = await db.select().from(bills).where(eq(bills.userId, user.id));
   const unpaid = allBills.filter((b) => b.paidOn === null).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const upcoming = unpaid.slice(0, 3);
-  const insights = buildInsights({ month, today, rows, bills: allBills, totalBalance });
+  // Reminder: unpaid bills due within 3 days, or already overdue.
+  const dueSoon = unpaid.filter((b) => daysBetween(today, b.dueDate) <= 3);
+  const insights = buildInsights({
+    month,
+    today,
+    expense: totals.expense,
+    previousExpense: flowOf(shiftMonth(month, -1)).expense,
+    byCategory,
+    bills: allBills,
+    totalBalance,
+  });
 
-  const recent = db
+  const recent = (await db
     .select({
       id: transactions.id,
       date: transactions.date,
@@ -53,10 +71,9 @@ export default async function Home() {
     })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
+    .where(eq(transactions.userId, user.id))
     .orderBy(desc(transactions.date), desc(transactions.id))
-    .limit(5)
-    .all()
-    .map((r) => ({
+    .limit(5)).map((r) => ({
       ...r,
       kind: r.toAccountId !== null ? "transfer" : r.categoryType === "income" ? "income" : "expense",
     }));
@@ -70,6 +87,35 @@ export default async function Home() {
           <h1 className="text-2xl font-semibold tracking-tight">Halo, {user.username}</h1>
           <p className="text-sm text-slate-500">Ringkasan keuangan Anda bulan {periodLabel}</p>
         </div>
+
+        {dueSoon.length > 0 && (
+          <section aria-labelledby="reminder-heading" className="rounded-2xl border border-[#f4d58a] bg-[#fff7e6] p-5">
+            <h2 id="reminder-heading" className="font-semibold text-[#8a5a00]">
+              {dueSoon.length} tagihan perlu dibayar
+            </h2>
+            <ul className="mt-2 flex flex-col gap-1 text-sm">
+              {dueSoon.map((b) => {
+                const days = daysBetween(today, b.dueDate);
+                const when = days < 0 ? `lewat ${-days} hari` : days === 0 ? "hari ini" : `${days} hari lagi`;
+                return (
+                  <li key={b.id} className="flex flex-wrap justify-between gap-x-3">
+                    <span className="font-medium">{b.title}</span>
+                    <span className="text-slate-600">
+                      {formatDate(b.dueDate)} · {when} · {rupiah(b.amount)}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+            <Link href="/tagihan" className="mt-3 inline-block text-sm font-medium text-[#007a5c] hover:underline">
+              Buka tagihan
+            </Link>
+            <ReminderNotifier
+              title={`${dueSoon.length} tagihan perlu dibayar`}
+              body={dueSoon.map((b) => b.title).join(", ")}
+            />
+          </section>
+        )}
 
         <section aria-label="Ringkasan" className="grid gap-4 sm:grid-cols-3">
           <div className="rounded-2xl bg-[#007a5c] p-5 text-white shadow-lg shadow-[#007a5c]/20">

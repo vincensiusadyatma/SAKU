@@ -12,13 +12,14 @@
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
     "db:seed": "node scripts/seed-admin.mjs",
-    "db:seed-finance": "node scripts/seed-finance.mjs"
+    "db:seed-finance": "node scripts/seed-finance.mjs",
+    "db:seed-categories": "node scripts/seed-categories.mjs",
+    "db:reset": "node scripts/reset-db.mjs"
   },
   "dependencies": {
-    "better-sqlite3": "^13.2.0",
-    "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.4",
     "next": "16.4.6",
+    "postgres": "^3.4.10",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "recharts": "^3.11.3",
@@ -26,7 +27,6 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",

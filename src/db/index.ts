@@ -1,13 +1,11 @@
-import Database from "better-sqlite3";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { mkdirSync } from "node:fs";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import * as schema from "./schema";
 
-// data/ is gitignored, so a fresh clone does not have it.
-mkdirSync("./data", { recursive: true });
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL belum diisi di .env (connection string Supabase).");
 
-const sqlite = new Database("./data/saku.db");
-sqlite.pragma("journal_mode = WAL");
-sqlite.pragma("foreign_keys = ON");
+// prepare: false, because the Supabase pooler (transaction mode, port 6543) does not support prepared statements.
+const client = postgres(url, { prepare: false });
 
-export const db = drizzle(sqlite, { schema });
+export const db = drizzle(client, { schema });

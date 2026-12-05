@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { updateCategory } from "@/app/actions/categories";
@@ -14,7 +14,10 @@ export default async function EditCategoryPage({ params }: { params: Promise<{ i
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const row = db.select().from(categories).where(eq(categories.id, id)).get();
+  const [row] = await db
+    .select()
+    .from(categories)
+    .where(and(eq(categories.id, id), eq(categories.userId, user.id)));
   if (!row) notFound();
 
   return (

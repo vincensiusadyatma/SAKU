@@ -1,4 +1,4 @@
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { createCategory, deleteCategory } from "@/app/actions/categories";
 import { AppShell } from "@/components/app-shell";
@@ -23,12 +23,12 @@ export default async function CategoriesPage({ searchParams }: { searchParams: P
   const user = await requireUser();
   const { error } = await searchParams;
 
-  const list = db
+  const list = await db
     .select({ id: categories.id, name: categories.name, type: categories.type })
     .from(categories)
-    .orderBy(asc(categories.name))
-    .all();
-  const uses = categoryUseCounts();
+    .where(eq(categories.userId, user.id))
+    .orderBy(asc(categories.name));
+  const uses = await categoryUseCounts(user.id);
 
   return (
     <AppShell username={user.username} active="Kategori">

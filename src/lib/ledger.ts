@@ -38,26 +38,36 @@ export function shiftMonth(month: string, delta: number) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 }
 
-/** Transfers are excluded, as in the transaction list. */
-export function monthTotals(rows: LedgerRow[], month: string) {
+/** Income and expense totals for rows dated from..to (YYYY-MM-DD, both included). Transfers are excluded. */
+export function rangeTotals(rows: LedgerRow[], from: string, to: string) {
   let income = 0;
   let expense = 0;
   for (const r of rows) {
-    if (monthOf(r.date) !== month) continue;
+    if (r.date < from || r.date > to) continue;
     if (r.kind === "income") income += r.amount;
     else if (r.kind === "expense") expense += r.amount;
   }
   return { income, expense, net: income - expense };
 }
 
-export function categoryTotals(rows: LedgerRow[], month: string, kind: "income" | "expense") {
+/** Totals per category for rows dated from..to (YYYY-MM-DD, both included), largest first. */
+export function rangeCategoryTotals(rows: LedgerRow[], from: string, to: string, kind: "income" | "expense") {
   const totals = new Map<string, number>();
   for (const r of rows) {
-    if (r.kind !== kind || monthOf(r.date) !== month) continue;
+    if (r.kind !== kind || r.date < from || r.date > to) continue;
     const name = r.categoryName ?? "Tanpa kategori";
     totals.set(name, (totals.get(name) ?? 0) + r.amount);
   }
   return [...totals].map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+}
+
+/** Transfers are excluded, as in the transaction list. */
+export function monthTotals(rows: LedgerRow[], month: string) {
+  return rangeTotals(rows, `${month}-01`, `${month}-31`);
+}
+
+export function categoryTotals(rows: LedgerRow[], month: string, kind: "income" | "expense") {
+  return rangeCategoryTotals(rows, `${month}-01`, `${month}-31`, kind);
 }
 
 /** Expense total per category id in one month. Transfers and income are skipped. */

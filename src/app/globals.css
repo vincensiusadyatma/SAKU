@@ -12,11 +12,103 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+/* Dark mode is on only when the user picks it (Pengaturan), stored as the "dark" class on <html>.
+   Components use light colors inline, so these rules remap them instead of editing every class. */
+.dark {
+  color-scheme: dark;
+  --background: #0f172a;
+  --foreground: #e2e8f0;
+}
+
+.dark .bg-white,
+.dark .bg-\[\#e2eee9\] {
+  background-color: #1e293b;
+}
+.dark .bg-slate-50,
+.dark .bg-\[\#f6f9f7\] {
+  background-color: #172235;
+}
+.dark .hover\:bg-slate-50:hover {
+  background-color: #263449;
+}
+.dark .bg-slate-100,
+.dark .hover\:bg-slate-100:hover {
+  background-color: #334155;
+}
+.dark .bg-slate-800 {
+  background-color: #475569;
+}
+.dark .hover\:bg-slate-700:hover {
+  background-color: #64748b;
+}
+.dark .bg-\[\#e6f4ef\],
+.dark .bg-\[\#d3efe4\],
+.dark .bg-\[\#bfe9d8\],
+.dark .bg-\[\#d5ebe2\],
+.dark .hover\:bg-\[\#d5ebe2\]:hover {
+  background-color: #143d33;
+}
+.dark .bg-\[\#f0faf6\] {
+  background-color: #123a30;
+}
+.dark .bg-red-50,
+.dark .bg-\[\#fff1f0\],
+.dark .bg-\[\#fff5f4\] {
+  background-color: #3a1f1d;
+}
+.dark .bg-\[\#fff7e6\] {
+  background-color: #3d2f12;
+}
+
+.dark .text-slate-900,
+.dark .text-\[\#10261f\] {
+  color: #f1f5f9;
+}
+.dark .text-slate-800,
+.dark .text-\[\#16483a\],
+.dark .text-\[\#1d3a31\] {
+  color: #e2e8f0;
+}
+.dark .text-slate-700 {
+  color: #cbd5e1;
+}
+.dark .text-slate-600,
+.dark .text-slate-500 {
+  color: #94a3b8;
+}
+.dark .text-slate-400 {
+  color: #64748b;
+}
+.dark .text-\[\#007a5c\] {
+  color: #34d399;
+}
+.dark .text-red-700 {
+  color: #fca5a5;
+}
+.dark .text-\[\#b7791f\] {
+  color: #fbbf24;
+}
+.dark .text-\[\#8a5a00\] {
+  color: #fcd34d;
+}
+
+.dark .border-slate-200,
+.dark .border-slate-300 {
+  border-color: #334155;
+}
+.dark .border-slate-100,
+.dark .divide-slate-100 > :not(:last-child) {
+  border-color: #2a3649;
+}
+.dark .border-\[\#cdeedd\],
+.dark .border-\[\#dfe9e4\] {
+  border-color: #1f4d40;
+}
+.dark .border-\[\#f7d4cf\] {
+  border-color: #5b2a27;
+}
+.dark .border-\[\#f4d58a\] {
+  border-color: #6b4f12;
 }
 
 @keyframes fade-in {

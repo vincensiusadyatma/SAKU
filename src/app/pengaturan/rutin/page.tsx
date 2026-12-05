@@ -20,7 +20,7 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
   const user = await requireUser();
   const { error } = await searchParams;
 
-  const list = db
+  const list = await db
     .select({
       id: recurring.id,
       note: recurring.note,
@@ -34,15 +34,15 @@ export default async function RecurringPage({ searchParams }: { searchParams: Pr
     .from(recurring)
     .innerJoin(categories, eq(recurring.categoryId, categories.id))
     .innerJoin(accounts, eq(recurring.accountId, accounts.id))
-    .orderBy(asc(recurring.note))
-    .all();
+    .where(eq(recurring.userId, user.id))
+    .orderBy(asc(recurring.note));
 
-  const accountOptions = loadAccounts();
-  const categoryOptions = db
+  const accountOptions = await loadAccounts(user.id);
+  const categoryOptions = await db
     .select({ id: categories.id, name: categories.name, type: categories.type })
     .from(categories)
-    .orderBy(asc(categories.type), asc(categories.name))
-    .all();
+    .where(eq(categories.userId, user.id))
+    .orderBy(asc(categories.type), asc(categories.name));
 
   return (
     <AppShell username={user.username} active="Pengaturan">

@@ -23,45 +23,62 @@ function refresh() {
 }
 
 export async function createCategory(_prev: FormState, formData: FormData): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
   const parsed = categorySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return invalid;
 
-  const exists = db
+  const [exists] = await db
     .select({ id: categories.id })
     .from(categories)
-    .where(and(eq(categories.name, parsed.data.name), eq(categories.type, parsed.data.type)))
-    .get();
+    .where(
+      and(
+        eq(categories.name, parsed.data.name),
+        eq(categories.type, parsed.data.type),
+        eq(categories.userId, user.id),
+      ),
+    );
   if (exists) return duplicate;
 
-  db.insert(categories).values(parsed.data).run();
+  await db.insert(categories).values({ ...parsed.data, userId: user.id });
   refresh();
   redirect("/kategori");
 }
 
 /** The type is fixed after creation: transactions already depend on it. */
 export async function updateCategory(id: number, _prev: FormState, formData: FormData): Promise<FormState> {
-  await requireUser();
+  const user = await requireUser();
   const parsed = categorySchema.pick({ name: true }).safeParse(Object.fromEntries(formData));
-  const current = db.select({ type: categories.type }).from(categories).where(eq(categories.id, id)).get();
+  const [current] = await db
+    .select({ type: categories.type })
+    .from(categories)
+    .where(and(eq(categories.id, id), eq(categories.userId, user.id)));
   if (!parsed.success || !current) return invalid;
 
-  const exists = db
+  const [exists] = await db
     .select({ id: categories.id })
     .from(categories)
-    .where(and(eq(categories.name, parsed.data.name), eq(categories.type, current.type), ne(categories.id, id)))
-    .get();
+    .where(
+      and(
+        eq(categories.name, parsed.data.name),
+        eq(categories.type, current.type),
+        eq(categories.userId, user.id),
+        ne(categories.id, id),
+      ),
+    );
   if (exists) return duplicate;
 
-  db.update(categories).set({ name: parsed.data.name }).where(eq(categories.id, id)).run();
+  await db
+    .update(categories)
+    .set({ name: parsed.data.name })
+    .where(and(eq(categories.id, id), eq(categories.userId, user.id)));
   refresh();
   redirect("/kategori");
 }
 
 export async function deleteCategory(id: number): Promise<void> {
-  await requireUser();
-  if ((categoryUseCounts().get(id) ?? 0) > 0) redirect("/kategori?error=dipakai");
+  const user = await requireUser();
+  if (((await categoryUseCounts(user.id)).get(id) ?? 0) > 0) redirect("/kategori?error=dipakai");
 
-  db.delete(categories).where(eq(categories.id, id)).run();
+  await db.delete(categories).where(and(eq(categories.id, id), eq(categories.userId, user.id)));
   refresh();
 }

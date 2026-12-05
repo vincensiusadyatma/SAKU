@@ -7,7 +7,7 @@ import { requireUser } from "@/lib/session";
 
 export default async function NewTransactionPage() {
   const user = await requireUser();
-  const { accounts, categories } = getFormOptions();
+  const { accounts, categories } = await getFormOptions(user.id);
   const canAdd = accounts.length > 0 && categories.length > 0;
 
   return (

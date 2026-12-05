@@ -22,15 +22,15 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
   if (!parsed.success) return { error: "Password baru minimal 8 karakter." };
   if (parsed.data.newPassword !== parsed.data.confirmPassword) return { error: "Konfirmasi password tidak sama." };
 
-  const row = db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, user.id)).get();
+  const [row] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, user.id));
   if (!row || !(await verifyPassword(parsed.data.currentPassword, row.passwordHash))) {
     return { error: "Password saat ini salah." };
   }
 
   const passwordHash = await hashPassword(parsed.data.newPassword);
-  db.transaction((tx) => {
-    tx.update(users).set({ passwordHash }).where(eq(users.id, user.id)).run();
-    tx.delete(sessions).where(eq(sessions.userId, user.id)).run();
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ passwordHash }).where(eq(users.id, user.id));
+    await tx.delete(sessions).where(eq(sessions.userId, user.id));
   });
   await createSession(user.id);
   redirect("/pengaturan?info=password");

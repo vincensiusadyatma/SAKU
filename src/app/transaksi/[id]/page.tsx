@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { updateTransaction } from "@/app/actions/transactions";
@@ -16,10 +16,13 @@ export default async function EditTransactionPage({ params }: { params: Promise<
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const row = db.select().from(transactions).where(eq(transactions.id, id)).get();
+  const [row] = await db
+    .select()
+    .from(transactions)
+    .where(and(eq(transactions.id, id), eq(transactions.userId, user.id)));
   if (!row) notFound();
 
-  const { accounts, categories } = getFormOptions();
+  const { accounts, categories } = await getFormOptions(user.id);
   const kind =
     row.toAccountId !== null ? "transfer" : (categories.find((c) => c.id === row.categoryId)?.type ?? "expense");
 
@@ -49,7 +52,7 @@ export default async function EditTransactionPage({ params }: { params: Promise<
             categoryId: row.categoryId,
             toAccountId: row.toAccountId,
             note: row.note,
-            tags: tagsByTransaction([row.id]).get(row.id) ?? [],
+            tags: (await tagsByTransaction(user.id, [row.id])).get(row.id) ?? [],
           }}
           submitLabel="Simpan perubahan"
           cancelHref="/transaksi"

@@ -1,54 +1,33 @@
 {
   "version": "7",
-  "dialect": "sqlite",
+  "dialect": "postgresql",
   "entries": [
     {
       "idx": 0,
-      "version": "6",
-      "when": 1796097103340,
-      "tag": "0000_melodic_boomer",
+      "version": "7",
+      "when": 1796221688234,
+      "tag": "0000_init_postgres",
       "breakpoints": true
     },
     {
       "idx": 1,
-      "version": "6",
-      "when": 1796097381105,
-      "tag": "0001_closed_salo",
+      "version": "7",
+      "when": 1796223491769,
+      "tag": "0001_user_scope",
       "breakpoints": true
     },
     {
       "idx": 2,
-      "version": "6",
-      "when": 1796107241732,
-      "tag": "0002_fair_lucky_pierre",
+      "version": "7",
+      "when": 1796440831269,
+      "tag": "0002_indexes_login_attempts",
       "breakpoints": true
     },
     {
       "idx": 3,
-      "version": "6",
-      "when": 1796179731360,
-      "tag": "0003_lucky_lord_hawal",
-      "breakpoints": true
-    },
-    {
-      "idx": 4,
-      "version": "6",
-      "when": 1796183229269,
-      "tag": "0004_bill_payment_link",
-      "breakpoints": true
-    },
-    {
-      "idx": 5,
-      "version": "6",
-      "when": 1796183515121,
-      "tag": "0005_account_type",
-      "breakpoints": true
-    },
-    {
-      "idx": 6,
-      "version": "6",
-      "when": 1796184169726,
-      "tag": "0006_tags_recurring",
+      "version": "7",
+      "when": 1796441862409,
+      "tag": "0003_audit_log",
       "breakpoints": true
     }
   ]

@@ -1,6 +1,6 @@
 import { daysBetween, formatDate } from "./dates";
 import { rupiah } from "./format";
-import { categoryTotals, monthLabel, monthTotals, shiftMonth, type LedgerRow } from "./ledger";
+import { monthLabel } from "./ledger";
 
 export type BillInfo = { title: string; amount: number; dueDate: string; paidOn: string | null };
 
@@ -10,16 +10,16 @@ const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
 export function buildInsights(input: {
   month: string;
   today: string;
-  rows: LedgerRow[];
+  expense: number;
+  previousExpense: number;
+  byCategory: { name: string; value: number }[]; // expense of the month, largest first
   bills: BillInfo[];
   totalBalance: number;
 }): string[] {
-  const { month, today, rows, bills, totalBalance } = input;
+  const { month, today, expense, previousExpense: previous, byCategory, bills, totalBalance } = input;
   const notes: string[] = [];
   const label = monthLabel(month, "long");
 
-  const expense = monthTotals(rows, month).expense;
-  const previous = monthTotals(rows, shiftMonth(month, -1)).expense;
   if (previous > 0) {
     const pct = Math.round(((expense - previous) / previous) * 100);
     notes.push(
@@ -29,7 +29,6 @@ export function buildInsights(input: {
     );
   }
 
-  const byCategory = categoryTotals(rows, month, "expense");
   const totalExpense = sum(byCategory.map((c) => c.value));
   if (totalExpense > 0) {
     const top = byCategory[0];

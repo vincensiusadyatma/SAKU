@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { copyBudgets, createBudget, deleteBudget, spendFromBudget, updateBudgetLimit } from "@/app/actions/budgets";
 import { AppShell } from "@/components/app-shell";
 import { Empty, Meter } from "@/components/finance-ui";
@@ -7,8 +7,10 @@ import { db } from "@/db";
 import { budgets, categories } from "@/db/schema";
 import { todayIso } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
-import { monthLabel, shiftMonth, spentByCategory } from "@/lib/ledger";
-import { loadAccounts, loadLedger } from "@/lib/ledger-data";
+import { monthLabel, shiftMonth } from "@/lib/ledger";
+import { loadAccounts } from "@/lib/ledger-data";
+import { spentInMonth } from "@/lib/ledger-sql";
+import { materializeRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
 
 // Prototype-less, so a query like ?error=constructor cannot match an inherited key.
@@ -40,7 +42,7 @@ export default async function BudgetPage({
   const requested = sp.month ?? "";
   const month = /^\d{4}-\d{2}$/.test(requested) ? requested : today.slice(0, 7);
 
-  const list: Budget[] = db
+  const list: Budget[] = await db
     .select({
       id: budgets.id,
       categoryId: budgets.categoryId,
@@ -49,24 +51,29 @@ export default async function BudgetPage({
     })
     .from(budgets)
     .innerJoin(categories, eq(budgets.categoryId, categories.id))
-    .where(eq(budgets.month, month))
-    .orderBy(asc(categories.name))
-    .all();
-  const spent = spentByCategory(loadLedger(), month);
+    .where(and(eq(budgets.month, month), eq(budgets.userId, user.id)))
+    .orderBy(asc(categories.name));
+  await materializeRecurring(user.id, today);
+  const spent = await spentInMonth(user.id, month);
 
   const used = new Set(list.map((b) => b.categoryId));
-  const available = db
-    .select({ id: categories.id, name: categories.name })
-    .from(categories)
-    .where(eq(categories.type, "expense"))
-    .orderBy(asc(categories.name))
-    .all()
-    .filter((c) => !used.has(c.id));
+  const available = (
+    await db
+      .select({ id: categories.id, name: categories.name })
+      .from(categories)
+      .where(and(eq(categories.type, "expense"), eq(categories.userId, user.id)))
+      .orderBy(asc(categories.name))
+  ).filter((c) => !used.has(c.id));
 
-  const accounts: Account[] = loadAccounts();
+  const accounts: Account[] = await loadAccounts(user.id);
 
   const prevMonth = shiftMonth(month, -1);
-  const prevCount = db.select({ id: budgets.id }).from(budgets).where(eq(budgets.month, prevMonth)).all().length;
+  const prevCount = (
+    await db
+      .select({ id: budgets.id })
+      .from(budgets)
+      .where(and(eq(budgets.month, prevMonth), eq(budgets.userId, user.id)))
+  ).length;
 
   return (
     <AppShell username={user.username} active="Budget">

@@ -1,31 +1,58 @@
+import { eq } from "drizzle-orm";
 import { AppShell } from "@/components/app-shell";
 import { CashflowChart } from "@/components/dashboard/charts-lazy";
 import { Empty, Meter } from "@/components/finance-ui";
 import { db } from "@/db";
 import { bills } from "@/db/schema";
-import { todayIso } from "@/lib/dates";
+import { formatDate, todayIso } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
 import { buildInsights } from "@/lib/insights";
-import { accountBalances, categoryTotals, monthLabel, monthlyTrend, monthTotals } from "@/lib/ledger";
-import { loadAccounts, loadLedger } from "@/lib/ledger-data";
+import { monthLabel, shiftMonth } from "@/lib/ledger";
+import { loadAccounts } from "@/lib/ledger-data";
+import { accountDeltas, categoryFlow, flowByMonth, totalsFor, withBalances } from "@/lib/ledger-sql";
+import { materializeRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
 
-export default async function ReportPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+const isIsoDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+
+export default async function ReportPage({ searchParams }: { searchParams: Promise<{ dari?: string; sampai?: string }> }) {
   const user = await requireUser();
   const sp = await searchParams;
   const today = todayIso();
 
-  const requested = sp.month ?? "";
-  const month = /^\d{4}-\d{2}$/.test(requested) ? requested : today.slice(0, 7);
+  // Default period: this month up to today. An invalid or reversed range falls back to the default.
+  const monthStart = `${today.slice(0, 7)}-01`;
+  let from = isIsoDate(sp.dari ?? "") ? (sp.dari as string) : monthStart;
+  let to = isIsoDate(sp.sampai ?? "") ? (sp.sampai as string) : today;
+  if (from > to) [from, to] = [monthStart, today];
+  // Notes and the cashflow chart follow the month that ends the period.
+  const endMonth = to.slice(0, 7);
 
-  const rows = loadLedger();
-  const totals = monthTotals(rows, month);
-  const expenseByCategory = categoryTotals(rows, month, "expense");
-  const incomeByCategory = categoryTotals(rows, month, "income");
-  const trend = monthlyTrend(rows, month, 6).map((p) => ({ month: monthLabel(p.month), income: p.income, expense: p.expense }));
+  await materializeRecurring(user.id, today);
+  const totals = await totalsFor(user.id, from, to);
+  const expenseByCategory = await categoryFlow(user.id, from, to, "expense");
+  const incomeByCategory = await categoryFlow(user.id, from, to, "income");
 
-  const totalBalance = accountBalances(loadAccounts(), rows).reduce((sum, a) => sum + a.balance, 0);
-  const notes = buildInsights({ month, today, rows, bills: db.select().from(bills).all(), totalBalance });
+  const flows = await flowByMonth(user.id, `${shiftMonth(endMonth, -5)}-01`, `${endMonth}-31`);
+  const trend = Array.from({ length: 6 }, (_, i) => shiftMonth(endMonth, i - 5)).map((m) => ({
+    month: monthLabel(m),
+    income: flows.get(m)?.income ?? 0,
+    expense: flows.get(m)?.expense ?? 0,
+  }));
+
+  const totalBalance = withBalances(await loadAccounts(user.id), await accountDeltas(user.id)).reduce(
+    (sum, a) => sum + a.balance,
+    0,
+  );
+  const notes = buildInsights({
+    month: endMonth,
+    today,
+    expense: flows.get(endMonth)?.expense ?? 0,
+    previousExpense: flows.get(shiftMonth(endMonth, -1))?.expense ?? 0,
+    byCategory: await categoryFlow(user.id, `${endMonth}-01`, `${endMonth}-31`, "expense"),
+    bills: await db.select().from(bills).where(eq(bills.userId, user.id)),
+    totalBalance,
+  });
 
   return (
     <AppShell username={user.username} active="Laporan">
@@ -33,17 +60,30 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Laporan</h1>
-            <p className="text-sm text-slate-500">Periode {monthLabel(month, "long")}</p>
+            <p className="text-sm text-slate-500">
+              Periode {formatDate(from)} – {formatDate(to)}
+            </p>
           </div>
-          <form method="get" className="flex items-center gap-2">
-            <label htmlFor="report-month" className="sr-only">
-              Pilih bulan
+          <form method="get" className="flex flex-wrap items-center gap-2">
+            <label htmlFor="report-from" className="text-sm text-slate-600">
+              Dari
             </label>
             <input
-              id="report-month"
-              type="month"
-              name="month"
-              defaultValue={month}
+              id="report-from"
+              type="date"
+              name="dari"
+              defaultValue={from}
+              required
+              className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+            />
+            <label htmlFor="report-to" className="text-sm text-slate-600">
+              Sampai
+            </label>
+            <input
+              id="report-to"
+              type="date"
+              name="sampai"
+              defaultValue={to}
               required
               className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-[#007a5c]"
             />
@@ -98,7 +138,7 @@ export default async function ReportPage({ searchParams }: { searchParams: Promi
             <h2 id="trend-heading" className="font-semibold">
               Arus kas
             </h2>
-            <p className="text-sm text-slate-500">6 bulan sampai {monthLabel(month, "long")}</p>
+            <p className="text-sm text-slate-500">6 bulan sampai {monthLabel(endMonth, "long")}</p>
           </div>
           <CashflowChart data={trend} />
         </section>

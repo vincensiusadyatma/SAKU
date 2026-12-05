@@ -1,10 +1,10 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq, gt, lte, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import * as z from "zod";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { loginAttempts, users } from "@/db/schema";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { createSession, destroySession } from "@/lib/session";
 
@@ -21,25 +21,31 @@ const fail = (formData: FormData, error: string): AuthState => ({
 });
 
 // Checked for every username, known or not, so an unknown name still uses up attempts.
-// Kept in memory: a server restart clears the counts.
+// Counted in the database, so a server restart does not clear them. The clock is the database's (now()).
 const MAX_FAILURES = 5;
-const WINDOW_MS = 15 * 60 * 1000;
-const attempts = new Map<string, { count: number; expiresAt: number }>();
+const WINDOW = sql`now() + interval '15 minutes'`;
 
-function isLocked(username: string) {
-  const entry = attempts.get(username);
-  if (!entry || entry.expiresAt <= Date.now()) {
-    attempts.delete(username);
-    return false;
-  }
-  return entry.count >= MAX_FAILURES;
+async function isLocked(username: string) {
+  const [row] = await db
+    .select({ count: loginAttempts.count })
+    .from(loginAttempts)
+    .where(and(eq(loginAttempts.username, username), gt(loginAttempts.expiresAt, sql`now()`)));
+  return (row?.count ?? 0) >= MAX_FAILURES;
 }
 
-function recordFailure(username: string) {
-  const now = Date.now();
-  const entry = attempts.get(username);
-  if (!entry || entry.expiresAt <= now) attempts.set(username, { count: 1, expiresAt: now + WINDOW_MS });
-  else entry.count += 1;
+async function recordFailure(username: string) {
+  // Drops old rows, so the table does not grow with every name ever tried.
+  await db.delete(loginAttempts).where(lte(loginAttempts.expiresAt, sql`now()`));
+  await db
+    .insert(loginAttempts)
+    .values({ username, count: 1, expiresAt: WINDOW })
+    .onConflictDoUpdate({
+      target: loginAttempts.username,
+      set: {
+        count: sql`case when ${loginAttempts.expiresAt} > now() then ${loginAttempts.count} + 1 else 1 end`,
+        expiresAt: sql`case when ${loginAttempts.expiresAt} > now() then ${loginAttempts.expiresAt} else ${WINDOW} end`,
+      },
+    });
 }
 
 // Verified when the username does not exist, so a wrong username takes as long as a wrong password.
@@ -51,16 +57,16 @@ export async function login(_state: AuthState, formData: FormData): Promise<Auth
   if (!parsed.success) return fail(formData, invalid);
 
   const { username, password } = parsed.data;
-  if (isLocked(username)) return fail(formData, "Terlalu banyak percobaan. Coba lagi dalam 15 menit.");
+  if (await isLocked(username)) return fail(formData, "Terlalu banyak percobaan. Coba lagi dalam 15 menit.");
 
-  const user = db.select().from(users).where(eq(users.username, username)).get();
+  const [user] = await db.select().from(users).where(eq(users.username, username));
   const ok = await verifyPassword(password, user?.passwordHash ?? (await dummyHash));
   if (!user || !ok) {
-    recordFailure(username);
+    await recordFailure(username);
     return fail(formData, invalid);
   }
 
-  attempts.delete(username);
+  await db.delete(loginAttempts).where(eq(loginAttempts.username, username));
   await createSession(user.id);
   redirect("/");
 }

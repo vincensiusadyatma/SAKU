@@ -9,6 +9,7 @@ export type Field =
   | { type: "amount"; name: string; label: string; defaultValue?: number }
   | { type: "date"; name: string; label: string; defaultValue?: string }
   | { type: "password"; name: string; label: string; defaultValue?: string }
+  | { type: "select"; name: string; label: string; options: { value: string; label: string }[]; defaultValue?: string }
   | {
       type: "choice";
       name: string;
@@ -70,6 +71,21 @@ export function RecordForm({
 
 function FieldInput({ field }: { field: Field }) {
   if (field.type === "amount") return <AmountInput name={field.name} label={field.label} defaultValue={field.defaultValue} />;
+
+  if (field.type === "select") {
+    return (
+      <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+        {field.label}
+        <select name={field.name} defaultValue={field.defaultValue} required className={inputClass}>
+          {field.options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
 
   if (field.type === "choice") {
     return (

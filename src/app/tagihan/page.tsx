@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { deleteBill, payBill, unpayBill } from "@/app/actions/bills";
 import { AppShell } from "@/components/app-shell";
@@ -37,7 +37,7 @@ export default async function BillsPage({
   const sp = await searchParams;
   const today = todayIso();
 
-  const all = db.select().from(bills).all();
+  const all = await db.select().from(bills).where(eq(bills.userId, user.id));
   const unpaid = all.filter((b) => b.paidOn === null).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const paid = all
     .filter((b) => b.paidOn !== null)
@@ -46,13 +46,12 @@ export default async function BillsPage({
   const paidInfo = pageInfo(paid.length, pageParam(sp.hal));
   const paidPage = paid.slice(paidInfo.offset, paidInfo.offset + PAGE_SIZE);
 
-  const accounts: Account[] = loadAccounts();
-  const expenseCategories: Category[] = db
+  const accounts: Account[] = await loadAccounts(user.id);
+  const expenseCategories: Category[] = await db
     .select({ id: categories.id, name: categories.name })
     .from(categories)
-    .where(eq(categories.type, "expense"))
-    .orderBy(asc(categories.name))
-    .all();
+    .where(and(eq(categories.type, "expense"), eq(categories.userId, user.id)))
+    .orderBy(asc(categories.name));
 
   return (
     <AppShell username={user.username} active="Tagihan">

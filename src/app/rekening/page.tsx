@@ -4,9 +4,11 @@ import { AppShell } from "@/components/app-shell";
 import { Empty } from "@/components/finance-ui";
 import { ConfirmForm, RecordForm } from "@/components/record-form";
 import { ACCOUNT_TYPE_LABEL, ACCOUNT_TYPE_OPTIONS } from "@/lib/account-type";
+import { todayIso } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
-import { accountBalances } from "@/lib/ledger";
-import { accountUseCounts, loadAccounts, loadLedger } from "@/lib/ledger-data";
+import { accountUseCounts, loadAccounts } from "@/lib/ledger-data";
+import { accountDeltas, withBalances } from "@/lib/ledger-sql";
+import { materializeRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
 
 // Prototype-less, so a query like ?error=constructor cannot match an inherited key.
@@ -18,8 +20,9 @@ export default async function AccountsPage({ searchParams }: { searchParams: Pro
   const user = await requireUser();
   const { error } = await searchParams;
 
-  const list = accountBalances(loadAccounts(), loadLedger());
-  const uses = accountUseCounts();
+  await materializeRecurring(user.id, todayIso());
+  const list = withBalances(await loadAccounts(user.id), await accountDeltas(user.id));
+  const uses = await accountUseCounts(user.id);
 
   return (
     <AppShell username={user.username} active="Pengaturan">

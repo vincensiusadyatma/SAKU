@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { updateAccount } from "@/app/actions/accounts";
@@ -15,7 +15,10 @@ export default async function EditAccountPage({ params }: { params: Promise<{ id
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const row = db.select().from(accounts).where(eq(accounts.id, id)).get();
+  const [row] = await db
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.id, id), eq(accounts.userId, user.id)));
   if (!row) notFound();
 
   return (

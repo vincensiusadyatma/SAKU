@@ -1,5 +1,5 @@
-import { asc, eq, like } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { and, asc, eq, gte, like, lte } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { accounts, categories, transactions } from "@/db/schema";
 import { csvCell } from "@/lib/csv";
@@ -8,16 +8,25 @@ import { getUser } from "@/lib/session";
 
 const KIND_LABEL = { income: "Pemasukan", expense: "Pengeluaran", transfer: "Transfer" } as const;
 
-// GET /transaksi/export?month=YYYY-MM. Proxy checks the cookie; this checks the session in the database.
+// GET /transaksi/export?dari=YYYY-MM-DD&sampai=YYYY-MM-DD, or ?month=YYYY-MM. Proxy checks the cookie; this checks the session in the database.
 export async function GET(request: Request) {
   const user = await getUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
 
-  const requested = new URL(request.url).searchParams.get("month") ?? "";
+  const params = new URL(request.url).searchParams;
+  const isDate = (s: string | null): s is string => /^\d{4}-\d{2}-\d{2}$/.test(s ?? "") && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  const dari = isDate(params.get("dari")) ? params.get("dari") : null;
+  const sampai = isDate(params.get("sampai")) ? params.get("sampai") : null;
+  const requested = params.get("month") ?? "";
   const month = /^\d{4}-\d{2}$/.test(requested) ? requested : todayIso().slice(0, 7);
+  const period = dari || sampai ? `${dari ?? "awal"}_${sampai ?? "sekarang"}` : month;
+  const inPeriod =
+    dari || sampai
+      ? and(dari ? gte(transactions.date, dari) : undefined, sampai ? lte(transactions.date, sampai) : undefined)
+      : like(transactions.date, `${month}%`);
 
   const toAccount = alias(accounts, "to_account");
-  const rows = db
+  const rows = await db
     .select({
       date: transactions.date,
       amount: transactions.amount,
@@ -32,9 +41,8 @@ export async function GET(request: Request) {
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
     .leftJoin(toAccount, eq(transactions.toAccountId, toAccount.id))
-    .where(like(transactions.date, `${month}%`))
-    .orderBy(asc(transactions.date), asc(transactions.id))
-    .all();
+    .where(and(eq(transactions.userId, user.id), inPeriod))
+    .orderBy(asc(transactions.date), asc(transactions.id));
 
   const header = ["Tanggal", "Jenis", "Kategori", "Rekening", "Rekening tujuan", "Jumlah", "Catatan"];
   const lines = rows.map((r) => {
@@ -49,7 +57,7 @@ export async function GET(request: Request) {
   return new Response(body, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="saku-${month}.csv"`,
+      "Content-Disposition": `attachment; filename="saku-${period}.csv"`,
       "Cache-Control": "no-store",
     },
   });

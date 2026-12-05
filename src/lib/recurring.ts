@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { recurring, transactions } from "@/db/schema";
 import { shiftMonth } from "@/lib/ledger";
@@ -7,29 +7,40 @@ import { shiftMonth } from "@/lib/ledger";
  * Creates the transactions that are due: one per month, from startMonth (or the month after lastMonth) up to today.
  * Idempotent, so it is safe to run on every page load. Deleting a generated transaction does not bring it back.
  */
-export function materializeRecurring(today: string) {
+export async function materializeRecurring(userId: number, today: string) {
   const currentMonth = today.slice(0, 7);
-  const due = db
-    .select()
-    .from(recurring)
-    .all()
-    .filter((r) => (r.lastMonth ?? "") < currentMonth);
-  if (due.length === 0) return;
+  const isDue = (r: { lastMonth: string | null }) => (r.lastMonth ?? "") < currentMonth;
+  // Cheap check first, so most page loads skip the transaction.
+  if (!(await db.select().from(recurring).where(eq(recurring.userId, userId))).some(isDue)) return;
 
-  db.transaction((tx) => {
+  await db.transaction(async (tx) => {
+    // Locks the templates, so two page loads at once cannot both create the same month.
+    // The lock wait re-checks lastMonth, so a load that waited sees the other load's result and skips it.
+    const due = (await tx.select().from(recurring).where(eq(recurring.userId, userId)).for("update")).filter(isDue);
     for (const r of due) {
       let month = r.lastMonth ? shiftMonth(r.lastMonth, 1) : r.startMonth;
       let last = r.lastMonth;
       while (month <= currentMonth) {
         const date = `${month}-${String(r.dayOfMonth).padStart(2, "0")}`;
         if (date > today) break;
-        tx.insert(transactions)
-          .values({ date, amount: r.amount, accountId: r.accountId, categoryId: r.categoryId, toAccountId: null, note: r.note })
-          .run();
+        await tx.insert(transactions).values({
+          userId,
+          date,
+          amount: r.amount,
+          accountId: r.accountId,
+          categoryId: r.categoryId,
+          toAccountId: null,
+          note: r.note,
+        });
         last = month;
         month = shiftMonth(month, 1);
       }
-      if (last !== r.lastMonth) tx.update(recurring).set({ lastMonth: last }).where(eq(recurring.id, r.id)).run();
+      if (last !== r.lastMonth) {
+        await tx
+          .update(recurring)
+          .set({ lastMonth: last })
+          .where(and(eq(recurring.id, r.id), eq(recurring.userId, userId)));
+      }
     }
   });
 }

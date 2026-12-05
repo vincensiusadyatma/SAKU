@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { updateBill } from "@/app/actions/bills";
@@ -14,7 +14,10 @@ export default async function EditBillPage({ params }: { params: Promise<{ id: s
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const row = db.select().from(bills).where(eq(bills.id, id)).get();
+  const [row] = await db
+    .select()
+    .from(bills)
+    .where(and(eq(bills.id, id), eq(bills.userId, user.id)));
   if (!row) notFound();
 
   return (

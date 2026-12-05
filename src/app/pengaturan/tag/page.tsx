@@ -20,13 +20,13 @@ export default async function TagsPage({ searchParams }: { searchParams: Promise
   const user = await requireUser();
   const { error } = await searchParams;
 
-  const list = db
+  const list = await db
     .select({ id: tags.id, name: tags.name, uses: count(transactionTags.transactionId) })
     .from(tags)
     .leftJoin(transactionTags, eq(transactionTags.tagId, tags.id))
+    .where(eq(tags.userId, user.id))
     .groupBy(tags.id)
-    .orderBy(asc(tags.name))
-    .all();
+    .orderBy(asc(tags.name));
 
   return (
     <AppShell username={user.username} active="Pengaturan">

@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   const common = { "Cache-Control": "no-store" };
 
   if (params.get("format") === "sql") {
-    return new Response(sqlDump(), {
+    return new Response(await sqlDump(user.id), {
       headers: {
         ...common,
         "Content-Type": "application/sql; charset=utf-8",
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
 
   const table = params.get("table") as BackupTable | null;
   if (params.get("format") === "csv" && table && (BACKUP_TABLES as readonly string[]).includes(table)) {
-    return new Response(csvDump(table), {
+    return new Response(await csvDump(user.id, table), {
       headers: {
         ...common,
         "Content-Type": "text/csv; charset=utf-8",

@@ -1,14 +1,18 @@
-import { asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accounts, categories } from "@/db/schema";
 
 /** Accounts and categories for the transaction form. */
-export function getFormOptions() {
-  const accountOptions = db.select({ id: accounts.id, name: accounts.name }).from(accounts).orderBy(asc(accounts.name)).all();
-  const categoryOptions = db
+export async function getFormOptions(userId: number) {
+  const accountOptions = await db
+    .select({ id: accounts.id, name: accounts.name })
+    .from(accounts)
+    .where(eq(accounts.userId, userId))
+    .orderBy(asc(accounts.name));
+  const categoryOptions = await db
     .select({ id: categories.id, name: categories.name, type: categories.type })
     .from(categories)
-    .orderBy(asc(categories.type), asc(categories.name))
-    .all();
+    .where(eq(categories.userId, userId))
+    .orderBy(asc(categories.type), asc(categories.name));
   return { accounts: accountOptions, categories: categoryOptions };
 }

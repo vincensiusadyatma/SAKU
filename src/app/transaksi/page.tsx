@@ -1,5 +1,5 @@
-import { and, count, desc, eq, inArray, isNotNull, isNull, like, or, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/sqlite-core";
+import { and, count, desc, eq, gte, inArray, isNotNull, isNull, like, lte, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import Link from "next/link";
 import { deleteTransaction } from "@/app/actions/transactions";
 import { AppShell } from "@/components/app-shell";
@@ -10,8 +10,8 @@ import { db } from "@/db";
 import { accounts, categories, tags, transactions, transactionTags } from "@/db/schema";
 import { formatDate, todayIso } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
-import { accountBalances } from "@/lib/ledger";
-import { loadAccounts, loadLedger } from "@/lib/ledger-data";
+import { loadAccounts } from "@/lib/ledger-data";
+import { accountDeltas, withBalances } from "@/lib/ledger-sql";
 import { pageInfo, pageParam, PAGE_SIZE } from "@/lib/pagination";
 import { materializeRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
@@ -19,21 +19,27 @@ import { tagsByTransaction } from "@/lib/tags";
 
 const KINDS = ["income", "expense", "transfer"] as const;
 
-type SearchParams = { month?: string; kind?: string; q?: string; tag?: string; page?: string };
+type SearchParams = { dari?: string; sampai?: string; kind?: string; q?: string; tag?: string; page?: string };
 
 export default async function TransactionsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const user = await requireUser();
   const sp = await searchParams;
-  materializeRecurring(todayIso());
+  await materializeRecurring(user.id, todayIso());
 
-  const month = /^\d{4}-\d{2}$/.test(sp.month ?? "") ? (sp.month as string) : "";
+  const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+  let dari = isDate(sp.dari ?? "") ? (sp.dari as string) : "";
+  let sampai = isDate(sp.sampai ?? "") ? (sp.sampai as string) : "";
+  if (dari && sampai && dari > sampai) [dari, sampai] = [sampai, dari];
   const kind = (KINDS as readonly string[]).includes(sp.kind ?? "") ? (sp.kind as Kind) : "";
   // % and _ are LIKE wildcards. Dropping them makes the search match the text literally.
   const q = (sp.q ?? "").trim().slice(0, 50).replace(/[%_]/g, "");
   const tag = (sp.tag ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 24);
 
   // Filters run in SQL, so only one page of rows is read.
-  const monthCond = month ? like(transactions.date, `${month}%`) : undefined;
+  const dateCond = and(
+    dari ? gte(transactions.date, dari) : undefined,
+    sampai ? lte(transactions.date, sampai) : undefined,
+  );
   const tagCond = tag
     ? inArray(
         transactions.id,
@@ -51,18 +57,18 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         ? and(isNull(transactions.toAccountId), eq(categories.type, kind))
         : undefined;
   const searchCond = q ? or(like(transactions.note, `%${q}%`), like(categories.name, `%${q}%`)) : undefined;
-  const filterCond = and(monthCond, kindCond, searchCond, tagCond);
+  const filterCond = and(eq(transactions.userId, user.id), dateCond, kindCond, searchCond, tagCond);
 
-  const { total } = db
+  const [totalRow] = await db
     .select({ total: count() })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
-    .where(filterCond)
-    .get() ?? { total: 0 };
+    .where(filterCond);
+  const total = totalRow?.total ?? 0;
   const info = pageInfo(total, pageParam(sp.page));
 
   const toAccount = alias(accounts, "to_account");
-  const pageRows = db
+  const pageRows = (await db
     .select({
       id: transactions.id,
       date: transactions.date,
@@ -82,37 +88,38 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
     .where(filterCond)
     .orderBy(desc(transactions.date), desc(transactions.id))
     .limit(PAGE_SIZE)
-    .offset(info.offset)
-    .all()
-    .map((r) => ({
+    .offset(info.offset)).map((r) => ({
       ...r,
       kind: (r.toAccountId !== null ? "transfer" : r.categoryType === "income" ? "income" : "expense") as Kind,
     }));
-  const pageTags = tagsByTransaction(pageRows.map((r) => r.id));
+  const pageTags = await tagsByTransaction(user.id, pageRows.map((r) => r.id));
 
-  // Summary follows the month filter only. Transfers are excluded from income and expense.
-  const totals = db
+  // Summary follows the date filter only. Transfers are excluded from income and expense.
+  // mapWith(Number): Postgres returns sum() as a string, so convert it here.
+  const [totals] = await db
     .select({
-      income: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'income' then ${transactions.amount} end), 0)`,
-      expense: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'expense' then ${transactions.amount} end), 0)`,
+      income: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'income' then ${transactions.amount} end), 0)`.mapWith(Number),
+      expense: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'expense' then ${transactions.amount} end), 0)`.mapWith(Number),
     })
     .from(transactions)
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
-    .where(monthCond)
-    .get() ?? { income: 0, expense: 0 };
-  const income = totals.income;
-  const expense = totals.expense;
+    .where(and(eq(transactions.userId, user.id), dateCond));
+  const income = totals?.income ?? 0;
+  const expense = totals?.expense ?? 0;
   const net = income - expense;
 
   // Balances always use every transaction, whatever the filter.
-  const balances = accountBalances(loadAccounts(), loadLedger());
+  const balances = withBalances(await loadAccounts(user.id), await accountDeltas(user.id));
   const totalBalance = balances.reduce((sum, a) => sum + a.balance, 0);
 
-  const isFiltered = Boolean(month || kind || q || tag);
+  const isFiltered = Boolean(dari || sampai || kind || q || tag);
+
+  const rangeParams = new URLSearchParams();
+  if (dari) rangeParams.set("dari", dari);
+  if (sampai) rangeParams.set("sampai", sampai);
 
   const pageHref = (p: number) => {
-    const params = new URLSearchParams();
-    if (month) params.set("month", month);
+    const params = new URLSearchParams(rangeParams);
     if (kind) params.set("kind", kind);
     if (q) params.set("q", q);
     if (tag) params.set("tag", tag);
@@ -127,11 +134,15 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
         <header className="flex items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight">Transaksi</h1>
-            {month && <p className="text-sm text-slate-500">Periode {month}</p>}
+            {isFiltered && (dari || sampai) && (
+              <p className="text-sm text-slate-500">
+                Periode {dari ? formatDate(dari) : "awal"} – {sampai ? formatDate(sampai) : "sekarang"}
+              </p>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <a
-              href={`/transaksi/export?month=${month || todayIso().slice(0, 7)}`}
+              href={`/transaksi/export${rangeParams.size ? `?${rangeParams}` : `?month=${todayIso().slice(0, 7)}`}`}
               className="inline-flex h-11 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
             >
               Export CSV
@@ -214,12 +225,19 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
               </h2>
               <p className="text-xs text-slate-500">{total} transaksi</p>
             </div>
-            <form method="get" action="/transaksi" className="grid gap-2 sm:grid-cols-[auto_auto_1fr_8rem_auto]">
+            <form method="get" action="/transaksi" className="grid gap-2 sm:grid-cols-[auto_auto_auto_1fr_8rem_auto]">
               <input
-                type="month"
-                name="month"
-                defaultValue={month}
-                aria-label="Bulan"
+                type="date"
+                name="dari"
+                defaultValue={dari}
+                aria-label="Dari tanggal"
+                className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+              />
+              <input
+                type="date"
+                name="sampai"
+                defaultValue={sampai}
+                aria-label="Sampai tanggal"
                 className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-[#007a5c]"
               />
               <select
@@ -272,7 +290,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
           {pageRows.length === 0 ? (
             <div className="sm:hidden">
               {isFiltered ? (
-                <Empty title="Tidak ada transaksi yang cocok">Coba ubah bulan, jenis, atau kata pencarian.</Empty>
+                <Empty title="Tidak ada transaksi yang cocok">Coba ubah tanggal, jenis, atau kata pencarian.</Empty>
               ) : (
                 <Empty title="Belum ada transaksi">Tekan “Tambah” untuk mulai mencatat.</Empty>
               )}
@@ -386,7 +404,7 @@ export default async function TransactionsPage({ searchParams }: { searchParams:
                   <tr>
                     <td colSpan={6}>
                       {isFiltered ? (
-                        <Empty title="Tidak ada transaksi yang cocok">Coba ubah bulan, jenis, atau kata pencarian.</Empty>
+                        <Empty title="Tidak ada transaksi yang cocok">Coba ubah tanggal, jenis, atau kata pencarian.</Empty>
                       ) : (
                         <Empty title="Belum ada transaksi">Tekan “Tambah” untuk mulai mencatat.</Empty>
                       )}
