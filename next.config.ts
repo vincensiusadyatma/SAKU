@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
+  // svg-captcha reads its font with __dirname at load time. Bundling moves __dirname, so the file is not found.
+  // Keeping these packages external makes them load from node_modules as they are.
+  serverExternalPackages: ["svg-captcha", "react-next-captcha"],
   turbopack: {
     rules: {
       "*.css": {

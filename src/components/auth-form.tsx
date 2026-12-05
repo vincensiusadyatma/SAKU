@@ -1,7 +1,8 @@
 "use client";
 
-import { useActionState, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { login } from "@/app/actions/auth";
+import { useActionState, useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { login, refreshCaptcha } from "@/app/actions/auth";
+import type { CaptchaView } from "@/lib/captcha";
 import { LoadingScreen } from "./loading-screen";
 import { PocketArt } from "./pocket-art";
 import { SplashArt } from "./splash-art";
@@ -30,13 +31,40 @@ function Field({
   );
 }
 
-export function AuthForm() {
+export function AuthForm({ initialCaptcha }: { initialCaptcha: CaptchaView }) {
   const [state, action, pending] = useActionState(login, undefined);
+  const [captcha, setCaptcha] = useState<CaptchaView>(initialCaptcha);
+  // Countdown starts on the browser after mount, so server and client render the same first frame.
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  const [renewing, setRenewing] = useState(false);
+  const expired = deadline !== null && now >= deadline;
+  const secondsLeft = deadline === null ? 0 : Math.max(0, Math.ceil((deadline - now) / 1000));
   const [showPassword, setShowPassword] = useState(false);
   const [started, setStarted] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const startRef = useRef<HTMLButtonElement>(null);
   const passwordType = showPassword ? "text" : "password";
+
+  // A failed login returns a fresh captcha. Each captcha shown gets its own countdown.
+  useEffect(() => {
+    if (state?.captcha) setCaptcha(state.captcha);
+  }, [state]);
+  useEffect(() => {
+    setDeadline(Date.now() + captcha.expiresIn);
+  }, [captcha]);
+  useEffect(() => {
+    if (deadline === null) return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [deadline]);
+
+  async function renewCaptcha() {
+    setRenewing(true);
+    setCaptcha(await refreshCaptcha());
+    setRenewing(false);
+  }
 
   // Mobile: welcome screen, then the form. Desktop: one full-viewport split screen, no scroll.
   // shortcut: the browser back button does not return to the welcome screen; use a route if that matters.
@@ -90,7 +118,7 @@ export function AuthForm() {
             </div>
           </aside>
 
-          <div className="relative flex min-h-0 flex-1 flex-col justify-start bg-[#f6f9f7] pt-16 pb-8 lg:flex-none lg:flex-1 lg:justify-center lg:p-10">
+          <div className="relative flex min-h-0 flex-1 flex-col justify-start overflow-y-auto bg-[#f6f9f7] pt-12 pb-4 lg:flex-none lg:flex-1 lg:justify-center lg:p-10">
             <button
               type="button"
               onClick={back}
@@ -110,12 +138,12 @@ export function AuthForm() {
                 <path d="M15 5l-7 7 7 7" />
               </svg>
             </button>
-            <div className="mx-auto w-full max-w-sm px-6 py-8 lg:px-0 lg:py-0">
+            <div className="mx-auto w-full max-w-sm px-6 py-4 lg:px-0 lg:py-0">
               <p className="text-center text-3xl font-bold tracking-tight text-[#007a5c] lg:hidden">Saku</p>
               <h1
                 ref={headingRef}
                 tabIndex={-1}
-                className="mt-6 text-center text-xl font-semibold tracking-tight outline-none lg:mt-0 lg:text-left lg:text-3xl"
+                className="mt-4 text-center text-xl font-semibold tracking-tight outline-none lg:mt-0 lg:text-left lg:text-3xl"
               >
                 Masuk ke Saku
               </h1>
@@ -123,7 +151,7 @@ export function AuthForm() {
                 Masukkan username dan password untuk melanjutkan.
               </p>
 
-              <form action={action} className="mt-8 flex flex-col gap-5 lg:mt-10">
+              <form action={action} className="mt-5 flex flex-col gap-3 lg:mt-10 lg:gap-5">
                 <Field
                   label="Username"
                   name="username"
@@ -165,6 +193,49 @@ export function AuthForm() {
                     </button>
                   }
                 />
+                <div className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+                  <div className="flex items-center justify-between gap-3">
+                    <span>Kode captcha</span>
+                    <span
+                      role="timer"
+                      className={`text-xs font-semibold tabular-nums ${expired ? "text-red-700" : "text-slate-500"}`}
+                    >
+                      {deadline === null ? "" : expired ? "Kedaluwarsa" : `Berlaku ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    {/* Data URI from the server, so next/image does not apply. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={captcha.image} alt="Kode captcha" width={200} height={70} className="h-14 w-auto shrink-0 rounded-xl" />
+                    <button
+                      type="button"
+                      onClick={renewCaptcha}
+                      disabled={renewing}
+                      aria-label="Ganti kode captcha"
+                      title="Ganti kode"
+                      className="flex size-10 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-[#007a5c] disabled:opacity-50"
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={`size-5 ${renewing ? "animate-spin" : ""}`}>
+                        <path d="M21 12a9 9 0 1 1-2.6-6.4" />
+                        <path d="M21 4v5h-5" />
+                      </svg>
+                    </button>
+                  </div>
+                  <input type="hidden" name="captchaHash" value={captcha.hash} />
+                  <input
+                    name="captchaText"
+                    required
+                    disabled={expired}
+                    maxLength={6}
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    placeholder="Ketik kode di gambar"
+                    aria-label="Ketik kode captcha"
+                    className="h-12 rounded-xl border border-slate-200 bg-white px-4 font-normal uppercase tracking-[0.3em] placeholder:normal-case placeholder:tracking-normal placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#007a5c] disabled:bg-slate-100 disabled:text-slate-400"
+                  />
+                  {expired && <p className="text-xs font-normal text-red-700">Kode sudah kedaluwarsa. Tekan ikon putar untuk kode baru.</p>}
+                </div>
                 {state?.error && (
                   <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
                     {state.error}
@@ -172,7 +243,7 @@ export function AuthForm() {
                 )}
                 <button
                   type="submit"
-                  disabled={pending}
+                  disabled={pending || expired}
                   className="mt-2 h-12 rounded-xl bg-[#007a5c] text-sm font-semibold text-white shadow-lg shadow-[#007a5c]/25 transition-colors hover:bg-[#00634a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#007a5c] disabled:cursor-wait disabled:opacity-60"
                 >
                   {pending ? "Memproses..." : "Masuk"}

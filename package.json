@@ -22,6 +22,7 @@
     "postgres": "^3.4.10",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-next-captcha": "^1.1.6",
     "recharts": "^3.11.3",
     "zod": "^4.6.7"
   },
