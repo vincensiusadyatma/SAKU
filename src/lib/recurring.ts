@@ -1,6 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { recurring, transactions } from "@/db/schema";
+import { accounts, categories, recurring, transactions } from "@/db/schema";
+import { ownsAll } from "@/lib/ownership";
 import { shiftMonth } from "@/lib/ledger";
 
 /**
@@ -43,4 +44,9 @@ export async function materializeRecurring(userId: number, today: string) {
       }
     }
   });
+}
+
+/** True when the account and category of a template both belong to this user. */
+export async function ownsRecurringRefs(userId: number, v: { accountId: number; categoryId: number }) {
+  return (await ownsAll(accounts, userId, [v.accountId])) && (await ownsAll(categories, userId, [v.categoryId]));
 }
