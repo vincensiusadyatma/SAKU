@@ -9,5 +9,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!login|_next/static|_next/image|favicon.ico|icon.svg).*)"],
+  // api/mobile punya autentikasi sendiri (token), jadi tidak lewat cek cookie web.
+  matcher: ["/((?!login|api/mobile|_next/static|_next/image|favicon.ico|icon.svg).*)"],
 };
