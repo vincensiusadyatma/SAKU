@@ -11,7 +11,18 @@ import { tagsByTransaction } from "@/lib/tags";
 const KINDS = ["income", "expense", "transfer"] as const;
 type Kind = (typeof KINDS)[number];
 
-export type ListParams = { dari?: string; sampai?: string; kind?: string; q?: string; tag?: string; page?: string };
+export type ListParams = {
+  dari?: string;
+  sampai?: string;
+  kind?: string;
+  q?: string;
+  tag?: string;
+  akun?: string;
+  kategori?: string;
+  page?: string;
+};
+
+const idParam = (v?: string) => (/^\d{1,9}$/.test(v ?? "") && Number(v) > 0 ? Number(v) : 0);
 
 export async function listTransactions(userId: number, sp: ListParams) {
   const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
@@ -22,6 +33,8 @@ export async function listTransactions(userId: number, sp: ListParams) {
   // % and _ are LIKE wildcards. Dropping them makes the search match the text literally.
   const q = (sp.q ?? "").trim().slice(0, 50).replace(/[%_]/g, "");
   const tag = (sp.tag ?? "").trim().toLowerCase().replace(/\s+/g, " ").slice(0, 24);
+  const akun = idParam(sp.akun);
+  const kategori = idParam(sp.kategori);
 
   const dateCond = and(
     dari ? gte(transactions.date, dari) : undefined,
@@ -44,13 +57,28 @@ export async function listTransactions(userId: number, sp: ListParams) {
         ? and(isNull(transactions.toAccountId), eq(categories.type, kind))
         : undefined;
   const searchCond = q ? or(like(transactions.note, `%${q}%`), like(categories.name, `%${q}%`)) : undefined;
-  const filterCond = and(eq(transactions.userId, userId), dateCond, kindCond, searchCond, tagCond);
+  // Account filter: money out of it and transfers into it, so the list reads as the account's statement.
+  const accountCond = akun ? or(eq(transactions.accountId, akun), eq(transactions.toAccountId, akun)) : undefined;
+  const categoryCond = kategori ? eq(transactions.categoryId, kategori) : undefined;
+  const filterCond = and(eq(transactions.userId, userId), dateCond, kindCond, searchCond, tagCond, accountCond, categoryCond);
 
-  const [totalRow] = await db
-    .select({ total: count() })
-    .from(transactions)
-    .leftJoin(categories, eq(transactions.categoryId, categories.id))
-    .where(filterCond);
+  // The count and the summary do not depend on each other, so they run together.
+  const [[totalRow], [totals]] = await Promise.all([
+    db
+      .select({ total: count() })
+      .from(transactions)
+      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .where(filterCond),
+    // Summary follows the date, account and category filters. Transfers are excluded from income and expense.
+    db
+      .select({
+        income: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'income' then ${transactions.amount} end), 0)`.mapWith(Number),
+        expense: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'expense' then ${transactions.amount} end), 0)`.mapWith(Number),
+      })
+      .from(transactions)
+      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .where(and(eq(transactions.userId, userId), dateCond, accountCond, categoryCond)),
+  ]);
   const total = totalRow?.total ?? 0;
   const info = pageInfo(total, pageParam(sp.page));
 
@@ -78,16 +106,6 @@ export async function listTransactions(userId: number, sp: ListParams) {
     .limit(PAGE_SIZE)
     .offset(info.offset);
   const pageTags = await tagsByTransaction(userId, rows.map((r) => r.id));
-
-  // Summary follows the date filter only. Transfers are excluded from income and expense.
-  const [totals] = await db
-    .select({
-      income: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'income' then ${transactions.amount} end), 0)`.mapWith(Number),
-      expense: sql<number>`coalesce(sum(case when ${transactions.toAccountId} is null and ${categories.type} = 'expense' then ${transactions.amount} end), 0)`.mapWith(Number),
-    })
-    .from(transactions)
-    .leftJoin(categories, eq(transactions.categoryId, categories.id))
-    .where(and(eq(transactions.userId, userId), dateCond));
 
   return {
     total,

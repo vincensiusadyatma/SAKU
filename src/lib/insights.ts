@@ -1,17 +1,26 @@
 import { daysBetween, formatDate } from "./dates";
 import { rupiah } from "./format";
-import { monthLabel } from "./ledger";
+import { monthLabel, shiftMonth } from "./ledger";
 
 export type BillInfo = { title: string; amount: number; dueDate: string; paidOn: string | null };
 
 const sum = (values: number[]) => values.reduce((total, v) => total + v, 0);
+
+/**
+ * The stretch of last month to compare a month with: up to the same day while the month is still running,
+ * the whole month otherwise. A day past the end of a short month still sorts after its last date, so "-31" is safe.
+ */
+export function previousPeriod(month: string, today: string): [from: string, to: string] {
+  const prev = shiftMonth(month, -1);
+  return [`${prev}-01`, month === today.slice(0, 7) ? `${prev}-${today.slice(8, 10)}` : `${prev}-31`];
+}
 
 /** Rule-based notes. No AI: each line is a plain check on the data. */
 export function buildInsights(input: {
   month: string;
   today: string;
   expense: number;
-  previousExpense: number;
+  previousExpense: number; // expense in previousPeriod(month, today)
   byCategory: { name: string; value: number }[]; // expense of the month, largest first
   bills: BillInfo[];
   totalBalance: number;
@@ -22,10 +31,13 @@ export function buildInsights(input: {
 
   if (previous > 0) {
     const pct = Math.round(((expense - previous) / previous) * 100);
+    const running = month === today.slice(0, 7);
+    const subject = running ? `Pengeluaran sampai tanggal ${Number(today.slice(8, 10))}` : `Pengeluaran ${label}`;
+    const against = running ? "periode yang sama bulan lalu" : "bulan sebelumnya";
     notes.push(
       pct === 0
-        ? `Pengeluaran ${label} sama dengan bulan sebelumnya.`
-        : `Pengeluaran ${label} ${pct > 0 ? "naik" : "turun"} ${Math.abs(pct)}% dibanding bulan sebelumnya.`,
+        ? `${subject} sama dengan ${against}.`
+        : `${subject} ${pct > 0 ? "naik" : "turun"} ${Math.abs(pct)}% dibanding ${against}.`,
     );
   }
 

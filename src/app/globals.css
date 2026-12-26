@@ -1,114 +1,125 @@
 @import "tailwindcss";
 
+/* `dark:` follows the "dark" class on <html> (set from Pengaturan), not the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Semantic colors. Components use these names (bg-surface, text-muted, ...), so dark mode only swaps the values below. */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --canvas: #f4f7f6;
+  --surface: #ffffff;
+  --subtle: #f3f6f5;
+  --subtle-strong: #e8efec;
+  --line: #e2eae6;
+  --line-soft: #edf2f0;
+  --ink: #0f2a22;
+  --ink-soft: #3b5148;
+  --muted: #667a72;
+  --faint: #98aaa3;
+
+  --brand: #007a5c;
+  --brand-strong: #00634a;
+  --brand-soft: #e6f4ef;
+  --brand-soft-strong: #d3ebe1;
+  --brand-line: #cdeedd;
+  --accent: #007a5c;
+
+  --negative: #c4322a;
+  --negative-soft: #fdf0ee;
+  --negative-line: #f5d3ce;
+
+  --warning: #e0a526;
+  --warning-text: #95620a;
+  --warning-soft: #fff6e2;
+  --warning-line: #f4d58a;
+
+  --chart-grid: #e2e8f0;
+  --chart-tick: #64748b;
+  --shadow: 16 38 31;
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #0a1310;
+  --surface: #111c18;
+  --subtle: #15221d;
+  --subtle-strong: #1c2d27;
+  --line: #22342d;
+  --line-soft: #1a2a24;
+  --ink: #e9f2ee;
+  --ink-soft: #b9cac3;
+  --muted: #8ba29a;
+  --faint: #5f766d;
+
+  --brand: #0b8a68;
+  --brand-strong: #0a7559;
+  --brand-soft: #123a2f;
+  --brand-soft-strong: #18493b;
+  --brand-line: #1f4d40;
+  --accent: #4ade9f;
+
+  --negative: #f87171;
+  --negative-soft: #3a1d1b;
+  --negative-line: #5b2a27;
+
+  --warning: #f2b632;
+  --warning-text: #fbcf5c;
+  --warning-soft: #33280f;
+  --warning-line: #6b4f12;
+
+  --chart-grid: #22342d;
+  --chart-tick: #8ba29a;
+  --shadow: 0 0 0;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-subtle-strong: var(--subtle-strong);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-strong: var(--brand-soft-strong);
+  --color-brand-line: var(--brand-line);
+  --color-accent: var(--accent);
+  --color-negative: var(--negative);
+  --color-negative-soft: var(--negative-soft);
+  --color-negative-line: var(--negative-line);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-line: var(--warning-line);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-/* Dark mode is on only when the user picks it (Pengaturan), stored as the "dark" class on <html>.
-   Components use light colors inline, so these rules remap them instead of editing every class. */
-.dark {
-  color-scheme: dark;
-  --background: #0f172a;
-  --foreground: #e2e8f0;
+/* Card: the one container look used by every page. */
+@utility card {
+  border-radius: 1.5rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background-color: var(--surface);
+  box-shadow:
+    0 1px 2px rgb(var(--shadow) / 0.04),
+    0 12px 32px -16px rgb(var(--shadow) / 0.12);
 }
 
-.dark .bg-white,
-.dark .bg-\[\#e2eee9\] {
-  background-color: #1e293b;
-}
-.dark .bg-slate-50,
-.dark .bg-\[\#f6f9f7\] {
-  background-color: #172235;
-}
-.dark .hover\:bg-slate-50:hover {
-  background-color: #263449;
-}
-.dark .bg-slate-100,
-.dark .hover\:bg-slate-100:hover {
-  background-color: #334155;
-}
-.dark .bg-slate-800 {
-  background-color: #475569;
-}
-.dark .hover\:bg-slate-700:hover {
-  background-color: #64748b;
-}
-.dark .bg-\[\#e6f4ef\],
-.dark .bg-\[\#d3efe4\],
-.dark .bg-\[\#bfe9d8\],
-.dark .bg-\[\#d5ebe2\],
-.dark .hover\:bg-\[\#d5ebe2\]:hover {
-  background-color: #143d33;
-}
-.dark .bg-\[\#f0faf6\] {
-  background-color: #123a30;
-}
-.dark .bg-red-50,
-.dark .bg-\[\#fff1f0\],
-.dark .bg-\[\#fff5f4\] {
-  background-color: #3a1f1d;
-}
-.dark .bg-\[\#fff7e6\] {
-  background-color: #3d2f12;
-}
-
-.dark .text-slate-900,
-.dark .text-\[\#10261f\] {
-  color: #f1f5f9;
-}
-.dark .text-slate-800,
-.dark .text-\[\#16483a\],
-.dark .text-\[\#1d3a31\] {
-  color: #e2e8f0;
-}
-.dark .text-slate-700 {
-  color: #cbd5e1;
-}
-.dark .text-slate-600,
-.dark .text-slate-500 {
-  color: #94a3b8;
-}
-.dark .text-slate-400 {
-  color: #64748b;
-}
-.dark .text-\[\#007a5c\] {
-  color: #34d399;
-}
-.dark .text-red-700 {
-  color: #fca5a5;
-}
-.dark .text-\[\#b7791f\] {
-  color: #fbbf24;
-}
-.dark .text-\[\#8a5a00\] {
-  color: #fcd34d;
-}
-
-.dark .border-slate-200,
-.dark .border-slate-300 {
-  border-color: #334155;
-}
-.dark .border-slate-100,
-.dark .divide-slate-100 > :not(:last-child) {
-  border-color: #2a3649;
-}
-.dark .border-\[\#cdeedd\],
-.dark .border-\[\#dfe9e4\] {
-  border-color: #1f4d40;
-}
-.dark .border-\[\#f7d4cf\] {
-  border-color: #5b2a27;
-}
-.dark .border-\[\#f4d58a\] {
-  border-color: #6b4f12;
+/* Brand hero tile: gradient with soft light, for the main number on a page. */
+@utility hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  color: #fff;
+  background:
+    radial-gradient(120% 90% at 100% 0%, rgb(255 255 255 / 0.16), transparent 55%),
+    linear-gradient(135deg, #00936d 0%, #007a5c 45%, #004d3a 100%);
+  box-shadow: 0 18px 40px -18px rgb(0 122 92 / 0.55);
 }
 
 @keyframes fade-in {
@@ -117,6 +128,30 @@
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@utility animate-rise {
+  animation: rise-in 0.35s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -130,7 +165,7 @@
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
 }

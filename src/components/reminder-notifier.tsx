@@ -34,7 +34,7 @@ export function ReminderToggle() {
         onChange={change}
       />
       {message && (
-        <p role="status" className="px-5 pb-4 text-sm text-red-700">
+        <p role="status" className="px-5 pb-4 text-sm text-negative">
           {message}
         </p>
       )}

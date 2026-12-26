@@ -1,36 +1,51 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Saku
 
-## Getting Started
+Aplikasi keuangan pribadi (Next.js 16, React 19, Drizzle ORM, PostgreSQL/Supabase, Tailwind CSS 4).
 
-First, run the development server:
+## Fitur
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Dashboard**: saldo total, pemasukan/pengeluaran bulan ini dibanding periode yang sama bulan lalu,
+  rata-rata harian dan proyeksi akhir bulan, selisih dan persen yang tersisa, arus kas 6 bulan,
+  pengeluaran per kategori, budget, tagihan mendatang, catatan otomatis, dan transaksi berulang bulan ini.
+- **Transaksi**: pemasukan, pengeluaran, transfer, tag. Filter tanggal, jenis, rekening (mutasi), kategori, tag,
+  dan pencarian. Export CSV.
+- **Tagihan**: jatuh tempo, pengingat, tandai lunas (otomatis jadi pengeluaran). Tagihan bulanan membuat
+  tagihan bulan berikutnya setelah dibayar.
+- **Budget** per kategori per bulan: sisa, laju harian, peringatan di 80% dan saat lewat batas, salin dari bulan lalu.
+- **Laporan** per periode (preset atau rentang bebas), dibanding periode sebelumnya, rincian kategori,
+  pengeluaran terbesar, export CSV.
+- **Pengaturan**: rekening, kategori, tag, transaksi berulang, backup SQL/CSV, mode gelap, notifikasi,
+  pengguna dan password.
+- **API mobile** di `src/app/api/mobile/*` (Bearer token).
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Menjalankan
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. Buat `.env` berisi `DATABASE_URL=...` (connection string PostgreSQL/Supabase).
+2. `npm install`
+3. `npm run db:migrate` untuk membuat atau memperbarui tabel.
+4. `npm run db:seed` untuk membuat user admin pertama.
+5. `npm run dev`, lalu buka http://127.0.0.1:3000
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Skrip
 
-## Learn More
+| Skrip | Fungsi |
+| --- | --- |
+| `npm run dev` / `build` / `start` | Server pengembangan, build, produksi |
+| `npm run db:generate` | Buat migration dari perubahan `src/db/schema.ts` |
+| `npm run db:migrate` | Jalankan migration ke database |
+| `npm run db:seed` | Buat user admin |
+| `npm run db:seed-finance` / `db:seed-categories` | Data contoh |
+| `npm run db:reset` | Kosongkan database |
 
-To learn more about Next.js, take a look at the following resources:
+## Struktur
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `src/app`: halaman (App Router), server actions di `src/app/actions`, API mobile di `src/app/api/mobile`.
+- `src/components`: komponen UI. `finance-ui.tsx` berisi komponen bersama (PageHeader, CardHeader, Meter, ikon).
+- `src/lib`: logika (ledger, insight, tagihan, transaksi berulang, sesi).
+- `src/db/schema.ts`: skema database. Migration ada di `drizzle/`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Tema
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Warna memakai token semantik di `src/app/globals.css` (`bg-surface`, `text-muted`, `bg-brand`, `text-accent`,
+`text-negative`, dll.). Mode gelap hanya mengganti nilai variabelnya. Pakai token ini untuk komponen baru,
+bukan warna hex, supaya mode gelap ikut benar.

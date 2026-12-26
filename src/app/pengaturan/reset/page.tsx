@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { resetApp } from "@/app/actions/reset";
 import { AppShell } from "@/components/app-shell";
+import { PageHeader } from "@/components/finance-ui";
 import { RecordForm } from "@/components/record-form";
 import { requireSuperadmin } from "@/lib/session";
 
@@ -10,18 +10,9 @@ export default async function ResetAppPage() {
   return (
     <AppShell username={user.username} active="Pengaturan">
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/pengaturan"
-            aria-label="Kembali ke pengaturan"
-            className="flex size-10 items-center justify-center rounded-full text-[#10261f] transition-colors hover:bg-[#e2eee9] focus-visible:outline-2 focus-visible:outline-[#007a5c]"
-          >
-            ←
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">Reset aplikasi</h1>
-        </div>
+        <PageHeader title="Reset aplikasi" back={{ href: "/pengaturan", label: "Kembali ke pengaturan" }} />
 
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className="rounded-xl bg-negative-soft px-4 py-3 text-sm text-negative">
           Semua data dihapus: semua user, rekening, transaksi, tagihan, dan budget. Tidak bisa dibatalkan. Unduh backup
           SQL dulu jika perlu. Setelah reset, Anda masuk sebagai superadmin baru dengan username dan password di bawah.
         </p>

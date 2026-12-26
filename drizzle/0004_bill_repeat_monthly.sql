@@ -1,0 +1,1 @@
+ALTER TABLE "bills" ADD COLUMN "repeat_monthly" boolean DEFAULT false NOT NULL;

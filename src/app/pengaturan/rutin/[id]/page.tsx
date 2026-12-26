@@ -1,13 +1,13 @@
 import { and, eq } from "drizzle-orm";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { updateRecurring } from "@/app/actions/recurring";
 import { AppShell } from "@/components/app-shell";
+import { PageHeader } from "@/components/finance-ui";
 import { RecurringForm } from "@/components/recurring-form";
 import { db } from "@/db";
-import { categories, recurring } from "@/db/schema";
-import { loadAccounts } from "@/lib/ledger-data";
+import { recurring } from "@/db/schema";
 import { requireUser } from "@/lib/session";
+import { getFormOptions } from "@/lib/transaction-options";
 
 const ERRORS: Record<string, string> = Object.assign(Object.create(null), {
   isian: "Periksa lagi isian transaksi berulang.",
@@ -26,36 +26,24 @@ export default async function EditRecurringPage({
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const [row] = await db
-    .select()
-    .from(recurring)
-    .where(and(eq(recurring.id, id), eq(recurring.userId, user.id)));
+  const [[row], { accounts: accountOptions, categories: categoryOptions }] = await Promise.all([
+    db
+      .select()
+      .from(recurring)
+      .where(and(eq(recurring.id, id), eq(recurring.userId, user.id))),
+    getFormOptions(user.id),
+  ]);
   if (!row) notFound();
-
-  const accountOptions = await loadAccounts(user.id);
-  const categoryOptions = await db
-    .select({ id: categories.id, name: categories.name, type: categories.type })
-    .from(categories)
-    .where(eq(categories.userId, user.id));
 
   return (
     <AppShell username={user.username} active="Pengaturan">
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/pengaturan/rutin"
-            aria-label="Kembali ke transaksi berulang"
-            className="flex size-10 items-center justify-center rounded-full text-[#10261f] transition-colors hover:bg-[#e2eee9] focus-visible:outline-2 focus-visible:outline-[#007a5c]"
-          >
-            ←
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">Ubah transaksi berulang</h1>
-        </div>
+        <PageHeader title="Ubah transaksi berulang" back={{ href: "/pengaturan/rutin", label: "Kembali ke transaksi berulang" }} />
 
-        <p className="text-sm text-slate-500">Perubahan berlaku mulai bulan berikutnya. Transaksi yang sudah dibuat tidak berubah.</p>
+        <p className="text-sm text-muted">Perubahan berlaku mulai bulan berikutnya. Transaksi yang sudah dibuat tidak berubah.</p>
 
         {error && ERRORS[error] && (
-          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          <p role="alert" className="rounded-xl bg-negative-soft px-4 py-3 text-sm text-negative">
             {ERRORS[error]}
           </p>
         )}

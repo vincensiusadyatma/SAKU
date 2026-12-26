@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { changeUserRole, deleteUser, resetUserPassword } from "@/app/actions/users";
 import { AppShell } from "@/components/app-shell";
+import { PageHeader } from "@/components/finance-ui";
 import { ConfirmForm, RecordForm } from "@/components/record-form";
 import { db } from "@/db";
 import { users } from "@/db/schema";
@@ -31,24 +31,15 @@ export default async function ManageUserPage({
   return (
     <AppShell username={user.username} active="Pengaturan">
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/pengaturan/pengguna"
-            aria-label="Kembali ke daftar pengguna"
-            className="flex size-10 items-center justify-center rounded-full text-[#10261f] transition-colors hover:bg-[#e2eee9] focus-visible:outline-2 focus-visible:outline-[#007a5c]"
-          >
-            ←
-          </Link>
-          <h1 className="text-2xl font-semibold tracking-tight">{target.username}</h1>
-        </div>
+        <PageHeader title={target.username} back={{ href: "/pengaturan/pengguna", label: "Kembali ke daftar pengguna" }} />
 
         {info === "reset" && (
-          <p role="status" className="rounded-xl bg-[#e6f4ef] px-4 py-3 text-sm text-[#007a5c]">
+          <p role="status" className="rounded-xl bg-brand-soft px-4 py-3 text-sm text-accent">
             Password diubah. User ini sudah keluar dari semua perangkat.
           </p>
         )}
         {info === "role" && (
-          <p role="status" className="rounded-xl bg-[#e6f4ef] px-4 py-3 text-sm text-[#007a5c]">
+          <p role="status" className="rounded-xl bg-brand-soft px-4 py-3 text-sm text-accent">
             Role diubah. User ini sudah keluar dari semua perangkat.
           </p>
         )}
@@ -91,11 +82,11 @@ export default async function ManageUserPage({
         )}
 
         {user.role === "superadmin" && (
-          <section aria-labelledby="delete-heading" className="flex flex-col gap-3 rounded-2xl border border-red-200 bg-white p-5">
-            <h2 id="delete-heading" className="font-semibold text-red-700">
+          <section aria-labelledby="delete-heading" className="card flex flex-col gap-3 border-negative-line p-5">
+            <h2 id="delete-heading" className="font-semibold text-negative">
               Hapus user
             </h2>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-ink-soft">
               Semua rekening, transaksi, kategori, anggaran, tagihan, dan tag user ini ikut terhapus. Tidak bisa dikembalikan.
             </p>
             <div>

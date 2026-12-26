@@ -9,6 +9,7 @@ export type Field =
   | { type: "amount"; name: string; label: string; defaultValue?: number }
   | { type: "date"; name: string; label: string; defaultValue?: string }
   | { type: "password"; name: string; label: string; defaultValue?: string }
+  | { type: "check"; name: string; label: string; description?: string; defaultChecked?: boolean }
   | { type: "select"; name: string; label: string; options: { value: string; label: string }[]; defaultValue?: string }
   | {
       type: "choice";
@@ -20,7 +21,7 @@ export type Field =
     };
 
 const inputClass =
-  "h-12 rounded-xl border border-slate-200 bg-white px-4 font-normal placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#007a5c]";
+  "h-12 rounded-xl border border-line bg-surface px-4 font-normal placeholder:text-faint focus-visible:outline-2 focus-visible:outline-brand";
 
 const formatAmount = (digits: string) => (digits ? new Intl.NumberFormat("id-ID").format(Number(digits)) : "");
 
@@ -39,13 +40,13 @@ export function RecordForm({
   const [state, formAction, pending] = useActionState(action, undefined);
 
   return (
-    <form action={formAction} className="flex flex-col gap-5 rounded-3xl border border-slate-200 bg-white p-6">
+    <form action={formAction} className="card flex flex-col gap-5 p-6">
       {fields.map((field) => (
         <FieldInput key={field.name} field={field} />
       ))}
 
       {state?.error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className="rounded-xl bg-negative-soft px-4 py-3 text-sm text-negative">
           {state.error}
         </p>
       )}
@@ -53,14 +54,14 @@ export function RecordForm({
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Link
           href={cancelHref}
-          className="flex h-12 items-center justify-center rounded-xl px-6 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100"
+          className="flex h-12 items-center justify-center rounded-xl px-6 text-sm font-medium text-ink-soft transition-colors hover:bg-subtle-strong"
         >
           Batal
         </Link>
         <button
           type="submit"
           disabled={pending}
-          className="h-12 rounded-xl bg-[#007a5c] px-8 text-sm font-semibold text-white shadow-lg shadow-[#007a5c]/20 transition-colors hover:bg-[#00634a] disabled:opacity-60"
+          className="h-12 rounded-xl bg-brand px-8 text-sm font-semibold text-white shadow-lg shadow-brand/20 transition-colors hover:bg-brand-strong disabled:opacity-60"
         >
           {pending ? "Menyimpan…" : submitLabel}
         </button>
@@ -70,11 +71,23 @@ export function RecordForm({
 }
 
 function FieldInput({ field }: { field: Field }) {
+  if (field.type === "check") {
+    return (
+      <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-4 transition-colors hover:bg-subtle has-checked:border-brand has-checked:bg-brand-soft">
+        <input type="checkbox" name={field.name} defaultChecked={field.defaultChecked} className="mt-0.5 size-5 shrink-0 accent-brand" />
+        <span className="flex flex-col gap-0.5">
+          <span className="text-sm font-medium">{field.label}</span>
+          {field.description && <span className="text-sm text-muted">{field.description}</span>}
+        </span>
+      </label>
+    );
+  }
+
   if (field.type === "amount") return <AmountInput name={field.name} label={field.label} defaultValue={field.defaultValue} />;
 
   if (field.type === "select") {
     return (
-      <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+      <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
         {field.label}
         <select name={field.name} defaultValue={field.defaultValue} required className={inputClass}>
           {field.options.map((o) => (
@@ -90,7 +103,7 @@ function FieldInput({ field }: { field: Field }) {
   if (field.type === "choice") {
     return (
       <fieldset>
-        <legend className="mb-2 text-sm font-medium text-slate-700">{field.label}</legend>
+        <legend className="mb-2 text-sm font-medium text-ink-soft">{field.label}</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {field.options.map((o) => (
             <label key={o.value} className="cursor-pointer">
@@ -103,19 +116,19 @@ function FieldInput({ field }: { field: Field }) {
                 required
                 className="peer sr-only"
               />
-              <span className="flex h-12 items-center rounded-xl border border-slate-200 bg-white px-4 text-sm transition-colors peer-checked:border-[#007a5c] peer-checked:bg-[#e6f4ef] peer-checked:font-medium peer-checked:text-[#007a5c] peer-disabled:opacity-60 peer-focus-visible:outline-2 peer-focus-visible:outline-[#007a5c]">
+              <span className="flex h-12 items-center rounded-xl border border-line bg-surface px-4 text-sm transition-colors peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:font-medium peer-checked:text-accent peer-disabled:opacity-60 peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
                 {o.label}
               </span>
             </label>
           ))}
         </div>
-        {field.disabled && <p className="mt-2 text-xs text-slate-500">Jenis tidak bisa diubah setelah dibuat.</p>}
+        {field.disabled && <p className="mt-2 text-xs text-muted">Jenis tidak bisa diubah setelah dibuat.</p>}
       </fieldset>
     );
   }
 
   return (
-    <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+    <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
       {field.label}
       <input
         name={field.name}
@@ -136,11 +149,11 @@ export function AmountInput({ name, label, defaultValue }: { name: string; label
 
   return (
     <div className="flex flex-col gap-2">
-      <label htmlFor={id} className="text-sm font-medium text-slate-700">
+      <label htmlFor={id} className="text-sm font-medium text-ink-soft">
         {label}
       </label>
-      <div className="flex h-12 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 focus-within:outline-2 focus-within:outline-[#007a5c]">
-        <span className="text-slate-400">Rp</span>
+      <div className="flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-4 focus-within:outline-2 focus-within:outline-brand">
+        <span className="text-faint">Rp</span>
         <input
           id={id}
           inputMode="numeric"
@@ -175,7 +188,7 @@ export function ConfirmForm({
     >
       <button
         type="submit"
-        className="inline-flex h-10 sm:h-9 items-center rounded-lg px-3 text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
+        className="inline-flex h-10 sm:h-9 items-center rounded-lg px-3 text-sm font-medium text-negative transition-colors hover:bg-negative-soft"
       >
         {label}
       </button>

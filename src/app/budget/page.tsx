@@ -1,7 +1,7 @@
 import { and, asc, eq } from "drizzle-orm";
 import { copyBudgets, createBudget, deleteBudget, spendFromBudget, updateBudgetLimit } from "@/app/actions/budgets";
 import { AppShell } from "@/components/app-shell";
-import { Empty, Meter } from "@/components/finance-ui";
+import { Empty, Meter, PageHeader, usageTone } from "@/components/finance-ui";
 import { AmountInput, ConfirmForm } from "@/components/record-form";
 import { db } from "@/db";
 import { budgets, categories } from "@/db/schema";
@@ -21,11 +21,11 @@ const ERRORS: Record<string, string> = Object.assign(Object.create(null), {
 });
 
 const FIELD =
-  "h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal focus-visible:outline-2 focus-visible:outline-[#007a5c]";
+  "h-11 rounded-xl border border-line bg-surface px-3 text-sm font-normal focus-visible:outline-2 focus-visible:outline-brand";
 const SUMMARY =
-  "inline-flex h-10 sm:h-9 cursor-pointer list-none items-center rounded-lg bg-[#e6f4ef] px-3 text-sm font-medium text-[#007a5c] transition-colors hover:bg-[#d5ebe2] [&::-webkit-details-marker]:hidden";
+  "inline-flex h-10 sm:h-9 cursor-pointer list-none items-center rounded-lg bg-brand-soft px-3 text-sm font-medium text-accent transition-colors hover:bg-brand-soft-strong [&::-webkit-details-marker]:hidden";
 const SUBMIT =
-  "h-11 rounded-xl bg-[#007a5c] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#00634a]";
+  "h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-strong";
 
 type Budget = { id: number; categoryId: number; categoryName: string; limitAmount: number };
 type Account = { id: number; name: string };
@@ -42,47 +42,49 @@ export default async function BudgetPage({
   const requested = sp.month ?? "";
   const month = /^\d{4}-\d{2}$/.test(requested) ? requested : today.slice(0, 7);
 
-  const list: Budget[] = await db
-    .select({
-      id: budgets.id,
-      categoryId: budgets.categoryId,
-      categoryName: categories.name,
-      limitAmount: budgets.limitAmount,
-    })
-    .from(budgets)
-    .innerJoin(categories, eq(budgets.categoryId, categories.id))
-    .where(and(eq(budgets.month, month), eq(budgets.userId, user.id)))
-    .orderBy(asc(categories.name));
   await materializeRecurring(user.id, today);
-  const spent = await spentInMonth(user.id, month);
-
-  const used = new Set(list.map((b) => b.categoryId));
-  const available = (
-    await db
+  const prevMonth = shiftMonth(month, -1);
+  const [list, spent, expenseCategories, accounts, prevBudgets] = await Promise.all([
+    db
+      .select({
+        id: budgets.id,
+        categoryId: budgets.categoryId,
+        categoryName: categories.name,
+        limitAmount: budgets.limitAmount,
+      })
+      .from(budgets)
+      .innerJoin(categories, eq(budgets.categoryId, categories.id))
+      .where(and(eq(budgets.month, month), eq(budgets.userId, user.id)))
+      .orderBy(asc(categories.name)),
+    spentInMonth(user.id, month),
+    db
       .select({ id: categories.id, name: categories.name })
       .from(categories)
       .where(and(eq(categories.type, "expense"), eq(categories.userId, user.id)))
-      .orderBy(asc(categories.name))
-  ).filter((c) => !used.has(c.id));
-
-  const accounts: Account[] = await loadAccounts(user.id);
-
-  const prevMonth = shiftMonth(month, -1);
-  const prevCount = (
-    await db
+      .orderBy(asc(categories.name)),
+    loadAccounts(user.id),
+    db
       .select({ id: budgets.id })
       .from(budgets)
-      .where(and(eq(budgets.month, prevMonth), eq(budgets.userId, user.id)))
-  ).length;
+      .where(and(eq(budgets.month, prevMonth), eq(budgets.userId, user.id))),
+  ]);
+  const used = new Set(list.map((b) => b.categoryId));
+  const available = expenseCategories.filter((c) => !used.has(c.id));
+  const prevCount = prevBudgets.length;
+
+  const totalLimit = list.reduce((sum, b) => sum + b.limitAmount, 0);
+  const totalSpent = list.reduce((sum, b) => sum + (spent.get(b.categoryId) ?? 0), 0);
+  const unbudgeted = [...spent.entries()].filter(([id]) => !used.has(id)).reduce((sum, [, v]) => sum + v, 0);
+  // Days the remaining money has to last: from today in the current month, the whole month ahead, none in the past.
+  const [y, m] = month.split("-").map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const currentMonth = today.slice(0, 7);
+  const daysLeft = month === currentMonth ? daysInMonth - Number(today.slice(8, 10)) + 1 : month > currentMonth ? daysInMonth : 0;
 
   return (
     <AppShell username={user.username} active="Budget">
       <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Budget</h1>
-            <p className="text-sm text-slate-500">Periode {monthLabel(month, "long")}</p>
-          </div>
+        <PageHeader title="Budget" subtitle={`Periode ${monthLabel(month, "long")}`}>
           <form method="get" className="flex items-center gap-2">
             <label htmlFor="budget-month" className="sr-only">
               Pilih bulan
@@ -93,28 +95,58 @@ export default async function BudgetPage({
               name="month"
               defaultValue={month}
               required
-              className="h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+              className="h-11 rounded-xl border border-line bg-surface px-3 text-sm focus-visible:outline-2 focus-visible:outline-brand"
             />
-            <button type="submit" className="h-11 rounded-xl bg-[#007a5c] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#00634a]">
+            <button type="submit" className="h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-strong">
               Tampilkan
             </button>
           </form>
-        </header>
+        </PageHeader>
 
         {sp.error && ERRORS[sp.error] && (
-          <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+          <p role="alert" className="rounded-xl bg-negative-soft px-4 py-3 text-sm text-negative">
             {ERRORS[sp.error]}
           </p>
         )}
 
-        <section aria-labelledby="budget-list-heading" className="rounded-2xl border border-slate-200 bg-white">
-          <h2 id="budget-list-heading" className="border-b border-slate-200 px-5 py-4 font-semibold">
+        {list.length > 0 && (
+          <section aria-label="Ringkasan budget" className="hero flex flex-col gap-4 p-6">
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="text-sm text-white/80">{totalSpent > totalLimit ? "Lewat dari total batas" : "Sisa budget"}</p>
+                <p className="mt-1 text-3xl font-semibold tracking-tight tabular-nums">{rupiah(Math.abs(totalLimit - totalSpent))}</p>
+              </div>
+              {daysLeft > 0 && totalLimit > totalSpent && (
+                <p className="rounded-full bg-white/15 px-3 py-1 text-sm tabular-nums">
+                  ±{rupiah(Math.floor((totalLimit - totalSpent) / daysLeft))}/hari · {daysLeft} hari lagi
+                </p>
+              )}
+            </div>
+            <div
+              role="meter"
+              aria-label="Total budget terpakai"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(100, Math.round((totalSpent / totalLimit) * 100))}
+              className="h-2.5 w-full overflow-hidden rounded-full bg-white/20"
+            >
+              <div className="h-full rounded-full bg-white" style={{ width: `${Math.min(100, (totalSpent / totalLimit) * 100)}%` }} />
+            </div>
+            <p className="text-sm text-white/80 tabular-nums">
+              {rupiah(totalSpent)} terpakai dari {rupiah(totalLimit)} ({Math.round((totalSpent / totalLimit) * 100)}%)
+              {unbudgeted > 0 && ` · ${rupiah(unbudgeted)} di kategori tanpa budget`}
+            </p>
+          </section>
+        )}
+
+        <section aria-labelledby="budget-list-heading" className="card">
+          <h2 id="budget-list-heading" className="border-b border-line px-5 py-4 font-semibold">
             Batas pengeluaran
           </h2>
           {list.length === 0 ? (
             <Empty title="Belum ada budget di bulan ini." />
           ) : (
-            <ul className="divide-y divide-slate-100">
+            <ul className="divide-y divide-line-soft">
               {list.map((b) => (
                 <BudgetRow
                   key={b.id}
@@ -122,6 +154,7 @@ export default async function BudgetPage({
                   spent={spent.get(b.categoryId) ?? 0}
                   month={month}
                   today={today}
+                  daysLeft={daysLeft}
                   accounts={accounts}
                 />
               ))}
@@ -130,9 +163,9 @@ export default async function BudgetPage({
         </section>
 
         {prevCount > 0 && (
-          <form action={copyBudgets} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+          <form action={copyBudgets} className="flex flex-col gap-3 card p-5 sm:flex-row sm:items-center sm:justify-between">
             <input type="hidden" name="month" value={month} />
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-ink-soft">
               {prevCount} batas dari {monthLabel(prevMonth, "long")} bisa disalin. Kategori yang sudah punya batas di bulan ini dilewati.
             </p>
             <button type="submit" className={`${SUBMIT} shrink-0`}>
@@ -141,16 +174,16 @@ export default async function BudgetPage({
           </form>
         )}
 
-        <section aria-labelledby="new-budget-heading" className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5">
+        <section aria-labelledby="new-budget-heading" className="flex flex-col gap-4 card p-5">
           <h2 id="new-budget-heading" className="font-semibold">
             Tambah budget
           </h2>
           {available.length === 0 ? (
-            <p className="text-sm text-slate-500">Tidak ada kategori pengeluaran yang bisa ditambah untuk bulan ini.</p>
+            <p className="text-sm text-muted">Tidak ada kategori pengeluaran yang bisa ditambah untuk bulan ini.</p>
           ) : (
             <form action={createBudget} className="flex flex-col gap-4">
               <input type="hidden" name="month" value={month} />
-              <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+              <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
                 Kategori
                 <select name="categoryId" required className={FIELD}>
                   {available.map((c) => (
@@ -177,16 +210,20 @@ function BudgetRow({
   spent,
   month,
   today,
+  daysLeft,
   accounts,
 }: {
   budget: Budget;
   spent: number;
   month: string;
   today: string;
+  daysLeft: number;
   accounts: Account[];
 }) {
   const remaining = budget.limitAmount - spent;
   const over = remaining < 0;
+  const pct = Math.round((spent / budget.limitAmount) * 100);
+  const tone = usageTone(spent, budget.limitAmount);
   // Pakai records into the budget month: today when viewing this month, otherwise its first day.
   const defaultDate = today.startsWith(month) ? today : `${month}-01`;
   const defaultAmount = remaining > 0 ? remaining : budget.limitAmount;
@@ -196,35 +233,50 @@ function BudgetRow({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate font-medium">{budget.categoryName}</p>
-          <p className={`text-sm tabular-nums ${over ? "text-red-700" : "text-slate-500"}`}>
-            {rupiah(spent)} dari {rupiah(budget.limitAmount)} · {over ? `Lewat ${rupiah(-remaining)}` : `Sisa ${rupiah(remaining)}`}
+          <p className="text-sm text-muted tabular-nums">
+            {rupiah(spent)} dari {rupiah(budget.limitAmount)}
           </p>
         </div>
-        <ConfirmForm action={deleteBudget.bind(null, budget.id)} message={`Hapus budget ${budget.categoryName}?`} label="Hapus" />
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums ${
+              over ? "bg-negative-soft text-negative" : pct >= 80 ? "bg-warning-soft text-warning-text" : "bg-brand-soft text-accent"
+            }`}
+          >
+            {pct}%
+          </span>
+        </div>
       </div>
 
       <Meter
         value={spent}
         max={budget.limitAmount}
         label={`${budget.categoryName}: ${rupiah(spent)} dari ${rupiah(budget.limitAmount)}`}
-        tone={over ? "bg-red-600" : "bg-[#007a5c]"}
+        tone={tone}
       />
 
-      <details>
+      <p className={`text-sm tabular-nums ${over ? "font-medium text-negative" : pct >= 80 ? "text-warning-text" : "text-ink-soft"}`}>
+        {over
+          ? `Lewat ${rupiah(-remaining)}`
+          : `Sisa ${rupiah(remaining)}${daysLeft > 0 ? ` · ±${rupiah(Math.floor(remaining / daysLeft))}/hari` : ""}`}
+      </p>
+
+      <div className="flex flex-wrap items-start gap-2">
+      <details className="group w-full sm:w-auto sm:flex-1 open:basis-full">
         <summary className={`${SUMMARY} w-fit`}>Pakai</summary>
         {accounts.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-500">Tambah rekening dulu untuk mencatat pengeluaran.</p>
+          <p className="mt-3 text-sm text-muted">Tambah rekening dulu untuk mencatat pengeluaran.</p>
         ) : (
           <form
             action={spendFromBudget.bind(null, budget.id)}
-            className="mt-3 flex flex-col gap-4 rounded-xl border border-slate-200 p-4"
+            className="mt-3 flex flex-col gap-4 rounded-xl border border-line p-4"
           >
             <AmountInput name="amount" label="Jumlah pengeluaran" defaultValue={defaultAmount} />
-            <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+            <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
               Tanggal
               <input type="date" name="date" defaultValue={defaultDate} required className={FIELD} />
             </label>
-            <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+            <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
               Rekening
               <select name="accountId" required className={FIELD}>
                 {accounts.map((a) => (
@@ -241,15 +293,17 @@ function BudgetRow({
         )}
       </details>
 
-      <details>
+      <details className="w-full sm:w-auto open:basis-full">
         <summary className={`${SUMMARY} w-fit`}>Ubah batas</summary>
-        <form action={updateBudgetLimit.bind(null, budget.id)} className="mt-3 flex flex-col gap-4 rounded-xl border border-slate-200 p-4">
+        <form action={updateBudgetLimit.bind(null, budget.id)} className="mt-3 flex flex-col gap-4 rounded-xl border border-line p-4">
           <AmountInput name="limitAmount" label="Batas" defaultValue={budget.limitAmount} />
           <button type="submit" className={SUBMIT}>
             Simpan batas
           </button>
         </form>
       </details>
+      <ConfirmForm action={deleteBudget.bind(null, budget.id)} message={`Hapus budget ${budget.categoryName}?`} label="Hapus" />
+      </div>
     </li>
   );
 }

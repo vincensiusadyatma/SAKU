@@ -12,22 +12,23 @@ export async function accountDeltas(userId: number) {
   const deltas = new Map<number, number>();
   const add = (id: number, n: number) => deltas.set(id, (deltas.get(id) ?? 0) + n);
 
-  const out = await db
-    .select({
-      accountId: transactions.accountId,
-      total: sql<number>`coalesce(sum(case when ${categories.type} = 'income' and ${transactions.toAccountId} is null then ${transactions.amount} else -${transactions.amount} end), 0)`.mapWith(Number),
-    })
-    .from(transactions)
-    .leftJoin(categories, eq(transactions.categoryId, categories.id))
-    .where(eq(transactions.userId, userId))
-    .groupBy(transactions.accountId);
+  const [out, incoming] = await Promise.all([
+    db
+      .select({
+        accountId: transactions.accountId,
+        total: sql<number>`coalesce(sum(case when ${categories.type} = 'income' and ${transactions.toAccountId} is null then ${transactions.amount} else -${transactions.amount} end), 0)`.mapWith(Number),
+      })
+      .from(transactions)
+      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .where(eq(transactions.userId, userId))
+      .groupBy(transactions.accountId),
+    db
+      .select({ accountId: transactions.toAccountId, total: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), isNotNull(transactions.toAccountId)))
+      .groupBy(transactions.toAccountId),
+  ]);
   for (const r of out) add(r.accountId, r.total);
-
-  const incoming = await db
-    .select({ accountId: transactions.toAccountId, total: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number) })
-    .from(transactions)
-    .where(and(eq(transactions.userId, userId), isNotNull(transactions.toAccountId)))
-    .groupBy(transactions.toAccountId);
   for (const r of incoming) if (r.accountId !== null) add(r.accountId, r.total);
 
   return deltas;
@@ -67,7 +68,7 @@ export async function totalsFor(userId: number, from: string, to: string) {
 /** Totals per category for from..to, largest first. */
 export async function categoryFlow(userId: number, from: string, to: string, kind: "income" | "expense") {
   return db
-    .select({ name: categories.name, value: sql<number>`sum(${transactions.amount})`.mapWith(Number) })
+    .select({ id: categories.id, name: categories.name, value: sql<number>`sum(${transactions.amount})`.mapWith(Number) })
     .from(transactions)
     .innerJoin(categories, eq(transactions.categoryId, categories.id))
     .where(

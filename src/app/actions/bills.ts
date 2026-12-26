@@ -1,26 +1,20 @@
 "use server";
 
-import { and, eq, isNull, TransactionRollbackError } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import * as z from "zod";
 import { db } from "@/db";
 import { accounts, bills, categories, transactions } from "@/db/schema";
+import { billSchema, paySchema } from "@/lib/bill-input";
+import { recordBillPayment } from "@/lib/bill-pay";
 import type { FormState } from "@/lib/form-state";
-import { MAX_AMOUNT } from "@/lib/limits";
 import { ownsAll } from "@/lib/ownership";
 import { requireUser } from "@/lib/session";
 
-const billSchema = z.object({
-  title: z.string().trim().min(1).max(80),
-  amount: z.coerce.number().int().positive().max(MAX_AMOUNT),
-  dueDate: z.iso.date(),
-});
-
-const paySchema = z.object({
-  date: z.iso.date(),
-  accountId: z.coerce.number().int().positive(),
-  categoryId: z.coerce.number().int().positive(),
+// The checkbox sends "on" when ticked and nothing when not, so an unticked box saves false.
+const billFields = (formData: FormData) => ({
+  ...Object.fromEntries(formData),
+  repeatMonthly: formData.get("repeatMonthly") === "on",
 });
 
 const invalid: FormState = { error: "Periksa lagi isian tagihan." };
@@ -31,7 +25,7 @@ function refresh() {
 
 export async function createBill(_prev: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = billSchema.safeParse(Object.fromEntries(formData));
+  const parsed = billSchema.safeParse(billFields(formData));
   if (!parsed.success) return invalid;
 
   await db.insert(bills).values({ ...parsed.data, userId: user.id, paidOn: null });
@@ -42,7 +36,7 @@ export async function createBill(_prev: FormState, formData: FormData): Promise<
 /** Editing does not touch paidOn or the payment: use payBill and unpayBill. A paid bill's expense follows the new title and amount. */
 export async function updateBill(id: number, _prev: FormState, formData: FormData): Promise<FormState> {
   const user = await requireUser();
-  const parsed = billSchema.safeParse(Object.fromEntries(formData));
+  const parsed = billSchema.safeParse(billFields(formData));
   if (!parsed.success) return invalid;
 
   await db.transaction(async (tx) => {
@@ -62,7 +56,7 @@ export async function updateBill(id: number, _prev: FormState, formData: FormDat
   redirect("/tagihan");
 }
 
-/** Marks the bill paid and records the expense in one transaction, so the balance and the bill always agree. */
+/** Marks the bill paid and records the expense (see recordBillPayment). */
 export async function payBill(id: number, formData: FormData): Promise<void> {
   const user = await requireUser();
   const [bill] = await db
@@ -82,32 +76,7 @@ export async function payBill(id: number, formData: FormData): Promise<void> {
   if (category?.type !== "expense") redirect("/tagihan?error=kategori");
   if (!(await ownsAll(accounts, user.id, [parsed.data.accountId]))) redirect("/tagihan?error=isian");
 
-  try {
-    await db.transaction(async (tx) => {
-      const [row] = await tx
-        .insert(transactions)
-        .values({
-          userId: user.id,
-          date: parsed.data.date,
-          amount: bill.amount,
-          accountId: parsed.data.accountId,
-          categoryId: parsed.data.categoryId,
-          toAccountId: null,
-          note: bill.title,
-        })
-        .returning({ id: transactions.id });
-      // Only an unpaid bill gets linked. Two submits at once: the second finds it paid and rolls back its expense.
-      const linked = await tx
-        .update(bills)
-        .set({ paidOn: parsed.data.date, paymentTransactionId: row.id })
-        .where(and(eq(bills.id, id), eq(bills.userId, user.id), isNull(bills.paidOn)))
-        .returning({ id: bills.id });
-      if (linked.length === 0) tx.rollback();
-    });
-  } catch (err) {
-    if (err instanceof TransactionRollbackError) redirect("/tagihan?error=lunas");
-    throw err;
-  }
+  if (!(await recordBillPayment(user.id, bill, parsed.data))) redirect("/tagihan?error=lunas");
   refresh();
 }
 

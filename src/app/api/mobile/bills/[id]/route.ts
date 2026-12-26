@@ -7,7 +7,7 @@ import { getUserFromBearer } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
 
-// PUT JSON: { title, amount, dueDate }. Tagihan yang sudah lunas: pengeluaran pembayarannya ikut berubah.
+// PUT JSON: { title, amount, dueDate, repeatMonthly? }. Tanpa repeatMonthly: nilai lama dipakai. Tagihan yang sudah lunas: pengeluaran pembayarannya ikut berubah.
 export async function PUT(request: Request, { params }: Ctx) {
   const user = await getUserFromBearer(request);
   if (!user) return unauthorized();

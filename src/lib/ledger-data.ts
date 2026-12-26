@@ -16,17 +16,18 @@ export async function accountUseCounts(userId: number) {
   const bump = (id: number | null) => {
     if (id !== null) uses.set(id, (uses.get(id) ?? 0) + 1);
   };
-  const rows = await db
-    .select({ a: transactions.accountId, b: transactions.toAccountId })
-    .from(transactions)
-    .where(eq(transactions.userId, userId));
+  const [rows, templates] = await Promise.all([
+    db
+      .select({ a: transactions.accountId, b: transactions.toAccountId })
+      .from(transactions)
+      .where(eq(transactions.userId, userId)),
+    db.select({ a: recurring.accountId }).from(recurring).where(eq(recurring.userId, userId)),
+  ]);
   for (const r of rows) {
     bump(r.a);
     bump(r.b);
   }
-  for (const r of await db.select({ a: recurring.accountId }).from(recurring).where(eq(recurring.userId, userId))) {
-    bump(r.a);
-  }
+  for (const r of templates) bump(r.a);
   return uses;
 }
 
@@ -36,14 +37,11 @@ export async function categoryUseCounts(userId: number) {
   const bump = (id: number | null) => {
     if (id !== null) uses.set(id, (uses.get(id) ?? 0) + 1);
   };
-  for (const r of await db.select({ c: transactions.categoryId }).from(transactions).where(eq(transactions.userId, userId))) {
-    bump(r.c);
-  }
-  for (const r of await db.select({ c: budgets.categoryId }).from(budgets).where(eq(budgets.userId, userId))) {
-    bump(r.c);
-  }
-  for (const r of await db.select({ c: recurring.categoryId }).from(recurring).where(eq(recurring.userId, userId))) {
-    bump(r.c);
-  }
+  const rows = await Promise.all([
+    db.select({ c: transactions.categoryId }).from(transactions).where(eq(transactions.userId, userId)),
+    db.select({ c: budgets.categoryId }).from(budgets).where(eq(budgets.userId, userId)),
+    db.select({ c: recurring.categoryId }).from(recurring).where(eq(recurring.userId, userId)),
+  ]);
+  for (const r of rows.flat()) bump(r.c);
   return uses;
 }

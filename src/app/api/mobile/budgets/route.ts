@@ -29,34 +29,32 @@ export async function GET(request: Request) {
   const month = MONTH.test(requested) ? requested : today.slice(0, 7);
 
   await materializeRecurring(user.id, today);
-  const rows = await db
-    .select({
-      id: budgets.id,
-      categoryId: budgets.categoryId,
-      categoryName: categories.name,
-      limitAmount: budgets.limitAmount,
-    })
-    .from(budgets)
-    .innerJoin(categories, eq(budgets.categoryId, categories.id))
-    .where(and(eq(budgets.month, month), eq(budgets.userId, user.id)))
-    .orderBy(asc(categories.name));
-  const spent = await spentInMonth(user.id, month);
-
-  const used = new Set(rows.map((b) => b.categoryId));
-  const available = (
-    await db
+  const [rows, spent, expenseCategories, prevRows] = await Promise.all([
+    db
+      .select({
+        id: budgets.id,
+        categoryId: budgets.categoryId,
+        categoryName: categories.name,
+        limitAmount: budgets.limitAmount,
+      })
+      .from(budgets)
+      .innerJoin(categories, eq(budgets.categoryId, categories.id))
+      .where(and(eq(budgets.month, month), eq(budgets.userId, user.id)))
+      .orderBy(asc(categories.name)),
+    spentInMonth(user.id, month),
+    db
       .select({ id: categories.id, name: categories.name })
       .from(categories)
       .where(and(eq(categories.type, "expense"), eq(categories.userId, user.id)))
-      .orderBy(asc(categories.name))
-  ).filter((c) => !used.has(c.id));
-
-  const prevCount = (
-    await db
+      .orderBy(asc(categories.name)),
+    db
       .select({ id: budgets.id })
       .from(budgets)
-      .where(and(eq(budgets.month, shiftMonth(month, -1)), eq(budgets.userId, user.id)))
-  ).length;
+      .where(and(eq(budgets.month, shiftMonth(month, -1)), eq(budgets.userId, user.id))),
+  ]);
+  const used = new Set(rows.map((b) => b.categoryId));
+  const available = expenseCategories.filter((c) => !used.has(c.id));
+  const prevCount = prevRows.length;
 
   return json({
     month,

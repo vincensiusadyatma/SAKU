@@ -6,7 +6,7 @@ type Option = { id: number; name: string };
 type CategoryOption = Option & { type: "income" | "expense" };
 
 const FIELD =
-  "h-11 rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal focus-visible:outline-2 focus-visible:outline-[#007a5c]";
+  "h-11 rounded-xl border border-line bg-surface px-3 text-sm font-normal focus-visible:outline-2 focus-visible:outline-brand";
 
 /** Create and edit form for a recurring template. Shared so both screens stay identical. */
 export function RecurringForm({
@@ -25,13 +25,13 @@ export function RecurringForm({
   cancelHref: string;
 }) {
   return (
-    <form action={action} className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5">
-      <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+    <form action={action} className="flex flex-col gap-4 card p-5">
+      <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
         Keterangan
         <input name="note" required maxLength={80} placeholder="Contoh: Gaji bulanan" defaultValue={defaults?.note} className={FIELD} />
       </label>
       <AmountInput name="amount" label="Jumlah" defaultValue={defaults?.amount} />
-      <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+      <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
         Kategori
         <select name="categoryId" required defaultValue={defaults?.categoryId} className={FIELD}>
           <optgroup label="Pemasukan">
@@ -54,7 +54,7 @@ export function RecurringForm({
           </optgroup>
         </select>
       </label>
-      <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+      <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
         Rekening
         <select name="accountId" required defaultValue={defaults?.accountId} className={FIELD}>
           {accounts.map((a) => (
@@ -65,11 +65,11 @@ export function RecurringForm({
         </select>
       </label>
       <div className="grid gap-4 sm:grid-cols-2">
-        <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+        <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
           Tanggal tiap bulan (1-28)
           <input type="number" name="dayOfMonth" min={1} max={28} defaultValue={defaults?.dayOfMonth ?? 1} required className={FIELD} />
         </label>
-        <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+        <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
           Mulai bulan
           <input
             type="month"
@@ -83,13 +83,13 @@ export function RecurringForm({
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Link
           href={cancelHref}
-          className="flex h-11 items-center justify-center rounded-xl px-6 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100"
+          className="flex h-11 items-center justify-center rounded-xl px-6 text-sm font-medium text-ink-soft transition-colors hover:bg-subtle-strong"
         >
           Batal
         </Link>
         <button
           type="submit"
-          className="h-11 rounded-xl bg-[#007a5c] px-6 text-sm font-semibold text-white transition-colors hover:bg-[#00634a]"
+          className="h-11 rounded-xl bg-brand px-6 text-sm font-semibold text-white transition-colors hover:bg-brand-strong"
         >
           {submitLabel}
         </button>

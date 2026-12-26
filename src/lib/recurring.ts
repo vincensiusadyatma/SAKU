@@ -10,7 +10,9 @@ import { shiftMonth } from "@/lib/ledger";
  */
 export async function materializeRecurring(userId: number, today: string) {
   const currentMonth = today.slice(0, 7);
-  const isDue = (r: { lastMonth: string | null }) => (r.lastMonth ?? "") < currentMonth;
+  // Compares the next date, not the month: otherwise every page load runs the transaction below until that date comes.
+  const isDue = (r: { lastMonth: string | null; startMonth: string; dayOfMonth: number }) =>
+    `${r.lastMonth ? shiftMonth(r.lastMonth, 1) : r.startMonth}-${String(r.dayOfMonth).padStart(2, "0")}` <= today;
   // Cheap check first, so most page loads skip the transaction.
   if (!(await db.select().from(recurring).where(eq(recurring.userId, userId))).some(isDue)) return;
 

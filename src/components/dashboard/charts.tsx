@@ -6,7 +6,23 @@ import { rupiah } from "@/lib/format";
 export type MonthPoint = { month: string; income: number; expense: number };
 export type CategoryPoint = { name: string; value: number; color: string };
 
-const tick = { fontSize: 12, fill: "#64748b" };
+// CSS variables from globals.css, so the charts follow dark mode.
+const tick = { fontSize: 12, fill: "var(--chart-tick)" };
+const tooltip = {
+  contentStyle: {
+    background: "var(--surface)",
+    border: "1px solid var(--line)",
+    borderRadius: 12,
+    color: "var(--ink)",
+    fontSize: 13,
+    boxShadow: "0 12px 32px -12px rgb(0 0 0 / 0.25)",
+  },
+  labelStyle: { color: "var(--muted)", marginBottom: 4 },
+};
+
+// Short axis labels: 1,5 jt, 750 rb.
+const compact = (v: number) =>
+  v >= 1_000_000 ? `${(v / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt` : v >= 1000 ? `${Math.round(v / 1000)} rb` : String(v);
 
 export function CashflowChart({ data }: { data: MonthPoint[] }) {
   return (
@@ -23,16 +39,16 @@ export function CashflowChart({ data }: { data: MonthPoint[] }) {
               <stop offset="100%" stopColor="#dc2626" stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--chart-grid)" vertical={false} />
           <XAxis dataKey="month" tickLine={false} axisLine={false} tick={tick} />
           <YAxis
-            tickFormatter={(v: number) => `${Math.round(v / 1_000_000)} jt`}
+            tickFormatter={compact}
             tickLine={false}
             axisLine={false}
             tick={tick}
             width={52}
           />
-          <Tooltip formatter={(v) => rupiah(Number(v))} />
+          <Tooltip formatter={(v) => rupiah(Number(v))} {...tooltip} cursor={{ stroke: "var(--chart-grid)" }} />
           <Area type="monotone" dataKey="income" name="Pemasukan" stroke="#007a5c" strokeWidth={2} fill="url(#cashflow-income)" />
           <Area type="monotone" dataKey="expense" name="Pengeluaran" stroke="#dc2626" strokeWidth={2} fill="url(#cashflow-expense)" />
         </AreaChart>
@@ -59,7 +75,7 @@ export function CategoryDonut({ data }: { data: CategoryPoint[] }) {
               <Cell key={d.name} fill={d.color} />
             ))}
           </Pie>
-          <Tooltip formatter={(v) => rupiah(Number(v))} />
+          <Tooltip formatter={(v) => rupiah(Number(v))} {...tooltip} />
         </PieChart>
       </ResponsiveContainer>
     </div>

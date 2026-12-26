@@ -13,7 +13,7 @@ export async function GET(request: Request) {
   if (!user) return unauthorized();
 
   const all = await db
-    .select({ id: bills.id, title: bills.title, amount: bills.amount, dueDate: bills.dueDate, paidOn: bills.paidOn })
+    .select({ id: bills.id, title: bills.title, amount: bills.amount, dueDate: bills.dueDate, paidOn: bills.paidOn, repeatMonthly: bills.repeatMonthly })
     .from(bills)
     .where(eq(bills.userId, user.id))
     .orderBy(asc(bills.dueDate));
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   });
 }
 
-// POST JSON: { title, amount, dueDate }
+// POST JSON: { title, amount, dueDate, repeatMonthly? }
 export async function POST(request: Request) {
   const user = await getUserFromBearer(request);
   if (!user) return unauthorized();

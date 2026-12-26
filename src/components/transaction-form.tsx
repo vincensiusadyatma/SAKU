@@ -25,6 +25,7 @@ type Props = {
   };
   submitLabel: string;
   cancelHref: string;
+  today?: string; // WIB date from the server, used when there are no defaults. The browser's UTC date is a day behind before 07:00.
 };
 
 const KINDS: { value: Kind; label: string }[] = [
@@ -35,7 +36,7 @@ const KINDS: { value: Kind; label: string }[] = [
 
 const formatAmount = (digits: string) => (digits ? new Intl.NumberFormat("id-ID").format(Number(digits)) : "");
 
-export function TransactionForm({ action, accounts, categories, defaults, submitLabel, cancelHref }: Props) {
+export function TransactionForm({ action, accounts, categories, defaults, submitLabel, cancelHref, today }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
 
   const [kind, setKind] = useState<Kind>(defaults?.kind ?? "expense");
@@ -59,18 +60,18 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
     <form action={formAction} className="flex flex-col gap-5">
       <input type="hidden" name="kind" value={kind} />
 
-      <section className="rounded-3xl border border-slate-200 bg-white p-6">
-        <div role="group" aria-label="Jenis transaksi" className="grid grid-cols-3 rounded-2xl bg-slate-100 p-1">
+      <section className="card p-6">
+        <div role="group" aria-label="Jenis transaksi" className="grid grid-cols-3 rounded-2xl bg-subtle-strong p-1">
           {KINDS.map((k) => (
             <button
               key={k.value}
               type="button"
               aria-pressed={kind === k.value}
               onClick={() => changeKind(k.value)}
-              className={`h-10 rounded-xl text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[#007a5c] ${
+              className={`h-10 rounded-xl text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand ${
                 kind === k.value
-                  ? `bg-white shadow-sm ${k.value === "income" ? "text-[#007a5c]" : k.value === "expense" ? "text-red-700" : "text-slate-800"}`
-                  : "text-slate-500"
+                  ? `bg-surface shadow-sm ${k.value === "income" ? "text-accent" : k.value === "expense" ? "text-negative" : "text-ink"}`
+                  : "text-muted"
               }`}
             >
               {k.label}
@@ -78,11 +79,11 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
           ))}
         </div>
 
-        <label htmlFor="amount-display" className="mt-6 block text-sm text-slate-500">
+        <label htmlFor="amount-display" className="mt-6 block text-sm text-muted">
           Jumlah
         </label>
         <div className="mt-1 flex items-baseline gap-2">
-          <span className="text-2xl font-semibold text-slate-400">Rp</span>
+          <span className="text-2xl font-semibold text-faint">Rp</span>
           <input
             id="amount-display"
             inputMode="numeric"
@@ -91,16 +92,16 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
             required
             value={formatAmount(amount)}
             onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 12))}
-            className="w-full min-w-0 bg-transparent text-4xl font-semibold tabular-nums outline-none placeholder:text-slate-300"
+            className={`w-full min-w-0 bg-transparent text-4xl font-semibold tracking-tight tabular-nums outline-none placeholder:text-faint sm:text-5xl ${kind === "income" ? "text-accent" : kind === "expense" ? "text-negative" : ""}`}
           />
         </div>
         <input type="hidden" name="amount" value={amount} />
       </section>
 
       {!isTransfer && (
-        <section className="rounded-3xl border border-slate-200 bg-white p-6">
+        <section className="card p-6">
           <fieldset>
-            <legend className="mb-3 text-sm font-medium text-slate-700">Kategori</legend>
+            <legend className="mb-3 text-sm font-medium text-ink-soft">Kategori</legend>
             <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
               {visibleCategories.map((c) => (
                 <label key={c.id} className="cursor-pointer">
@@ -113,7 +114,7 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
                     required
                     className="peer sr-only"
                   />
-                  <span className="flex h-12 items-center justify-center rounded-xl border border-slate-200 bg-white px-2 text-center text-sm transition-colors peer-checked:border-[#007a5c] peer-checked:bg-[#e6f4ef] peer-checked:font-medium peer-checked:text-[#007a5c] peer-focus-visible:outline-2 peer-focus-visible:outline-[#007a5c]">
+                  <span className="flex h-12 items-center justify-center rounded-xl border border-line bg-surface px-2 text-center text-sm transition-colors peer-checked:border-brand peer-checked:bg-brand-soft peer-checked:font-medium peer-checked:text-accent peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
                     {c.name}
                   </span>
                 </label>
@@ -123,9 +124,9 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
         </section>
       )}
 
-      <section className="rounded-3xl border border-slate-200 bg-white p-6">
+      <section className="card p-6">
         <fieldset>
-          <legend className="mb-3 text-sm font-medium text-slate-700">{isTransfer ? "Dari rekening" : "Rekening"}</legend>
+          <legend className="mb-3 text-sm font-medium text-ink-soft">{isTransfer ? "Dari rekening" : "Rekening"}</legend>
           <div className="grid gap-2 sm:grid-cols-3">
             {accounts.map((a) => (
               <AccountOption
@@ -144,9 +145,9 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
       </section>
 
       {isTransfer && (
-        <section className="rounded-3xl border border-slate-200 bg-white p-6">
+        <section className="card p-6">
           <fieldset>
-            <legend className="mb-3 text-sm font-medium text-slate-700">Ke rekening</legend>
+            <legend className="mb-3 text-sm font-medium text-ink-soft">Ke rekening</legend>
             <div className="grid gap-2 sm:grid-cols-3">
               {destinations.map((a) => (
                 <AccountOption
@@ -162,41 +163,41 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
         </section>
       )}
 
-      <section className="grid gap-5 rounded-3xl border border-slate-200 bg-white p-6 sm:grid-cols-2">
-        <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+      <section className="grid gap-5 card p-6 sm:grid-cols-2">
+        <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
           Tanggal
           <input
             name="date"
             type="date"
             required
-            defaultValue={defaults?.date ?? new Date().toISOString().slice(0, 10)}
-            className="h-12 rounded-xl border border-slate-200 bg-white px-4 font-normal focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+            defaultValue={defaults?.date ?? today}
+            className="h-12 rounded-xl border border-line bg-surface px-4 font-normal focus-visible:outline-2 focus-visible:outline-brand"
           />
         </label>
-        <label className="flex flex-col gap-2 text-sm font-medium text-slate-700">
+        <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
           Catatan
           <input
             name="note"
             maxLength={200}
             placeholder={isTransfer ? "Contoh: tarik tunai" : "Contoh: makan siang"}
             defaultValue={defaults?.note ?? ""}
-            className="h-12 rounded-xl border border-slate-200 bg-white px-4 font-normal placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+            className="h-12 rounded-xl border border-line bg-surface px-4 font-normal placeholder:text-faint focus-visible:outline-2 focus-visible:outline-brand"
           />
         </label>
-        <label className="flex flex-col gap-2 text-sm font-medium text-slate-700 sm:col-span-2">
+        <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft sm:col-span-2">
           Tag
           <input
             name="tags"
             maxLength={300}
             placeholder="Pisahkan dengan koma, contoh: liburan, kerja"
             defaultValue={defaults?.tags?.join(", ") ?? ""}
-            className="h-12 rounded-xl border border-slate-200 bg-white px-4 font-normal placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-[#007a5c]"
+            className="h-12 rounded-xl border border-line bg-surface px-4 font-normal placeholder:text-faint focus-visible:outline-2 focus-visible:outline-brand"
           />
         </label>
       </section>
 
       {state?.error && (
-        <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-700">
+        <p role="alert" className="rounded-xl bg-negative-soft px-4 py-3 text-sm text-negative">
           {state.error}
         </p>
       )}
@@ -204,14 +205,14 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
         <Link
           href={cancelHref}
-          className="flex h-12 items-center justify-center rounded-xl px-6 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-100"
+          className="flex h-12 items-center justify-center rounded-xl px-6 text-sm font-medium text-ink-soft transition-colors hover:bg-subtle-strong"
         >
           Batal
         </Link>
         <button
           type="submit"
           disabled={pending}
-          className="h-12 rounded-xl bg-[#007a5c] px-8 text-sm font-semibold text-white shadow-lg shadow-[#007a5c]/20 transition-colors hover:bg-[#00634a] disabled:opacity-60"
+          className="h-12 rounded-xl bg-brand px-8 text-sm font-semibold text-white shadow-lg shadow-brand/20 transition-colors hover:bg-brand-strong disabled:opacity-60"
         >
           {pending ? "Menyimpan…" : submitLabel}
         </button>
@@ -234,8 +235,8 @@ function AccountOption({
   return (
     <label className="cursor-pointer">
       <input type="radio" name={name} value={account.id} checked={checked} onChange={onSelect} required className="peer sr-only" />
-      <span className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm transition-colors peer-checked:border-[#007a5c] peer-checked:bg-[#e6f4ef] peer-focus-visible:outline-2 peer-focus-visible:outline-[#007a5c]">
-        <span aria-hidden="true" className="size-3 rounded-full border border-slate-300 peer-checked:border-[#007a5c] peer-checked:bg-[#007a5c]" />
+      <span className="flex items-center gap-3 rounded-xl border border-line bg-surface px-4 py-3 text-sm transition-colors peer-checked:border-brand peer-checked:bg-brand-soft peer-focus-visible:outline-2 peer-focus-visible:outline-brand">
+        <span aria-hidden="true" className="size-3 rounded-full border border-line peer-checked:border-brand peer-checked:bg-brand" />
         {account.name}
       </span>
     </label>
@@ -252,7 +253,7 @@ export function DeleteTransactionForm({ action }: { action: (formData: FormData)
     >
       <button
         type="submit"
-        className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-red-700 transition-colors hover:bg-red-50"
+        className="inline-flex h-10 sm:h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium text-negative transition-colors hover:bg-negative-soft"
       >
         <Glyph name="trash" className="size-4" />
         Hapus

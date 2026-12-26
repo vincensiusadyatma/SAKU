@@ -13,7 +13,8 @@ export async function GET(request: Request) {
   const user = await getUserFromBearer(request);
   if (!user) return unauthorized();
 
-  const list = withBalances(await loadAccounts(user.id), await accountDeltas(user.id));
+  const [rows, deltas] = await Promise.all([loadAccounts(user.id), accountDeltas(user.id)]);
+  const list = withBalances(rows, deltas);
   return json({ accounts: list });
 }
 

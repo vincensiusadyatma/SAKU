@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const noStore = { "Cache-Control": "no-store" };
 
-// GET ?kind=&q=&dari=&sampai=&tag=&page=  daftar transaksi + ringkasan, 10 per halaman.
+// GET ?kind=&q=&dari=&sampai=&tag=&akun=&kategori=&page=  daftar transaksi + ringkasan, 10 per halaman.
 export async function GET(request: Request) {
   const user = await getUserFromBearer(request);
   if (!user) return Response.json({ error: "Sesi berakhir." }, { status: 401, headers: noStore });

@@ -29,6 +29,13 @@
       "when": 1796441862409,
       "tag": "0003_audit_log",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797680963134,
+      "tag": "0004_bill_repeat_monthly",
+      "breakpoints": true
     }
   ]
 }

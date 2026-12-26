@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, primaryKey, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, pgTable, primaryKey, text, timestamp, unique } from "drizzle-orm/pg-core";
 
 export const users = pgTable("users", {
   id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
@@ -122,6 +122,8 @@ export const bills = pgTable(
     // The expense created when the bill was paid. Null while unpaid. deleteTransaction unlinks it first,
     // because the generated migration has no ON DELETE clause.
     paymentTransactionId: integer("payment_transaction_id").references(() => transactions.id),
+    // Monthly bill: paying it creates next month's bill (see src/lib/bill-pay.ts).
+    repeatMonthly: boolean("repeat_monthly").notNull().default(false),
   },
   (t) => [
     check("bills_amount_check", sql`${t.amount} > 0`),

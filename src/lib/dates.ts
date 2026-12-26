@@ -12,3 +12,13 @@ export const daysBetween = (fromIso: string, iso: string) => Math.round((utc(iso
 
 export const formatDate = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** Same day next month, clamped to the month's last day (31 Jan -> 28 Feb). */
+export function nextMonthDate(iso: string) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m, Math.min(d, lastDay))).toISOString().slice(0, 10);
+}
+
+/** iso moved by n days (negative goes back). */
+export const addDays = (iso: string, n: number) => new Date(utc(iso) + n * DAY_MS).toISOString().slice(0, 10);
