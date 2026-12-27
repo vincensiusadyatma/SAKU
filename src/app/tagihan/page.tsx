@@ -2,13 +2,12 @@ import { and, asc, count, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import Link from "next/link";
 import { deleteBill, payBill, unpayBill } from "@/app/actions/bills";
 import { AppShell } from "@/components/app-shell";
-import { Empty, Glyph, PageHeader } from "@/components/finance-ui";
+import { DateBadge, dueState, Empty, Glyph, PageHeader } from "@/components/finance-ui";
 import { ConfirmForm } from "@/components/record-form";
 import { Pagination } from "@/components/pagination";
 import { db } from "@/db";
 import { bills, categories } from "@/db/schema";
 import { daysBetween, formatDate, nextMonthDate, todayIso } from "@/lib/dates";
-import { monthLabel } from "@/lib/ledger";
 import { rupiah } from "@/lib/format";
 import { loadAccounts } from "@/lib/ledger-data";
 import { pageInfo, pageParam, PAGE_SIZE } from "@/lib/pagination";
@@ -181,14 +180,8 @@ function BillRow({
     <li className="flex flex-col gap-3 px-5 py-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          <span
-            aria-hidden="true"
-            className={`flex size-11 shrink-0 flex-col items-center justify-center rounded-xl text-[10px] font-semibold uppercase leading-tight ${
-              isPaid ? "bg-brand-soft text-accent" : days < 0 ? "bg-negative-soft text-negative" : days <= 5 ? "bg-warning-soft text-warning-text" : "bg-subtle-strong text-ink-soft"
-            }`}
-          >
-            <span className="text-base">{Number(bill.dueDate.slice(8, 10))}</span>
-            {monthLabel(bill.dueDate.slice(0, 7))}
+          <span aria-hidden="true">
+            <DateBadge date={bill.dueDate} tone={isPaid ? "ok" : dueState(days)} />
           </span>
           <div className="min-w-0">
             <p className="flex items-center gap-2 font-medium">

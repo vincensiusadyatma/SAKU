@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import * as z from "zod";
 import { db } from "@/db";
 import { accounts, budgetPlans, budgets, categories, transactions } from "@/db/schema";
+import { budgetPlanSchema } from "@/lib/budget-plan-input";
 import { shiftMonth } from "@/lib/ledger";
 import { MAX_AMOUNT } from "@/lib/limits";
 import { ownsAll } from "@/lib/ownership";
@@ -25,11 +26,6 @@ const spendSchema = z.object({
   date: z.iso.date(),
   amount: z.coerce.number().int().positive().max(MAX_AMOUNT),
   accountId: z.coerce.number().int().positive(),
-});
-
-const planSchema = z.object({
-  name: z.string().trim().min(1).max(60),
-  amount: z.coerce.number().int().positive().max(MAX_AMOUNT),
 });
 
 function refresh() {
@@ -116,7 +112,7 @@ export async function deleteBudget(id: number): Promise<void> {
 /** A named budget, such as "Main ke Surabaya". Expenses choose it in the transaction form. */
 export async function createBudgetPlan(formData: FormData): Promise<void> {
   const user = await requireUser();
-  const parsed = planSchema.safeParse(Object.fromEntries(formData));
+  const parsed = budgetPlanSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) fail("isian");
   await db.insert(budgetPlans).values({ ...parsed.data, userId: user.id });
   refresh();
@@ -124,7 +120,7 @@ export async function createBudgetPlan(formData: FormData): Promise<void> {
 
 export async function updateBudgetPlan(id: number, formData: FormData): Promise<void> {
   const user = await requireUser();
-  const parsed = planSchema.safeParse(Object.fromEntries(formData));
+  const parsed = budgetPlanSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) fail("isian");
   await db.update(budgetPlans).set(parsed.data).where(and(eq(budgetPlans.id, id), eq(budgetPlans.userId, user.id)));
   refresh();

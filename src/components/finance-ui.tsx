@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { rupiah } from "@/lib/format";
+import { monthLabel } from "@/lib/ledger";
 
 // Stroke icons. Each path draws on a 24x24 grid.
 const PATHS = {
@@ -100,9 +101,109 @@ export function Meter({
   );
 }
 
-/** Meter color by how much of a budget is used: green, amber from 80%, red past 100%. */
-export const usageTone = (used: number, limit: number) =>
-  used > limit ? "bg-negative" : used >= limit * 0.8 ? "bg-warning" : "bg-brand";
+/** State of a budget or a due date: fine, close to the limit, past it. */
+export type Tone = "ok" | "warn" | "over";
+
+const TONES: Record<Tone, { meter: string; ring: string; soft: string; band: string }> = {
+  ok: { meter: "bg-brand", ring: "stroke-brand", soft: "bg-brand-soft text-accent", band: "bg-accent" },
+  warn: { meter: "bg-warning", ring: "stroke-warning", soft: "bg-warning-soft text-warning-text", band: "bg-warning-text" },
+  over: { meter: "bg-negative", ring: "stroke-negative", soft: "bg-negative-soft text-negative", band: "bg-negative" },
+};
+
+/** How much of a budget is used: amber from 80%, red past 100%. */
+export const usageState = (used: number, limit: number): Tone => (used > limit ? "over" : used >= limit * 0.8 ? "warn" : "ok");
+
+/** Unpaid bill by days until it is due: amber from 5 days before, red once it is late. */
+export const dueState = (days: number): Tone => (days < 0 ? "over" : days <= 5 ? "warn" : "ok");
+
+/** Meter color for the usage thresholds. */
+export const usageTone = (used: number, limit: number) => TONES[usageState(used, limit)].meter;
+
+/** Usage ring with its children in the exact center. Value and max use the same unit. Labelled for screen readers. */
+export function Ring({
+  value,
+  max,
+  label,
+  tone,
+  size = "size-12",
+  track = "stroke-ink/8",
+  children,
+}: {
+  value: number;
+  max: number;
+  label: string;
+  tone: Tone;
+  size?: string;
+  track?: string;
+  children: ReactNode;
+}) {
+  const pct = max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : 0;
+  const circle = { cx: 24, cy: 24, r: 22, fill: "none", strokeWidth: 4 };
+  return (
+    <div
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(pct)}
+      aria-valuetext={`${Math.round(pct)}%`}
+      className={`relative flex shrink-0 items-center justify-center ${size}`}
+    >
+      <svg viewBox="0 0 48 48" aria-hidden="true" className="absolute inset-0 size-full -rotate-90">
+        <circle {...circle} className={track} />
+        {/* A zero-length dash with round caps would still draw a dot. */}
+        {pct > 0 && <circle {...circle} pathLength={100} strokeDasharray={`${pct} 100`} strokeLinecap="round" className={TONES[tone].ring} />}
+      </svg>
+      {/* flex: smaller text inside gets its own line box, so it stays centered. */}
+      <span className="relative flex leading-none font-semibold tabular-nums">{children}</span>
+    </div>
+  );
+}
+
+/** Date as a small calendar sheet: month on a colored band, day below it. */
+export function DateBadge({ date, tone }: { date: string; tone: Tone }) {
+  return (
+    <time dateTime={date} className={`flex size-12 shrink-0 flex-col overflow-hidden rounded-xl leading-none font-bold ${TONES[tone].soft}`}>
+      <span className={`flex h-[1.0625rem] items-center justify-center text-[10px] text-surface uppercase ${TONES[tone].band}`}>
+        {monthLabel(date.slice(0, 7))}
+      </span>
+      <span className="flex flex-1 items-center justify-center text-lg leading-none tabular-nums">{Number(date.slice(8, 10))}</span>
+    </time>
+  );
+}
+
+/** List row for budgets and bills: title level with the amount, caption level with the status pill. */
+export function AmountRow({
+  leading,
+  title,
+  caption,
+  amount,
+  status,
+  tone,
+}: {
+  leading: ReactNode;
+  title: string;
+  caption: ReactNode;
+  amount: number;
+  status: string;
+  tone: Tone;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      {leading}
+      <div className="min-w-0 flex-1">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="truncate font-medium">{title}</p>
+          <p className="shrink-0 font-semibold tabular-nums">{rupiah(amount)}</p>
+        </div>
+        <div className="mt-1 flex items-center justify-between gap-3">
+          <p className="flex min-w-0 items-center gap-1 text-xs text-muted tabular-nums">{caption}</p>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${TONES[tone].soft}`}>{status}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 /** Page title row: optional back link on the left, actions on the right. */
 export function PageHeader({
@@ -184,7 +285,7 @@ export function MoreLink({ href, children }: { href: string; children: ReactNode
   return (
     <Link
       href={href}
-      className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-accent transition-colors hover:bg-brand-soft"
+      className="-mr-2 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-accent transition-colors hover:bg-brand-soft"
     >
       {children}
       <Glyph name="arrow" className="size-3.5" />

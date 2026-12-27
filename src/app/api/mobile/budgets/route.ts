@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { budgets, categories } from "@/db/schema";
 import { todayIso } from "@/lib/dates";
 import { monthLabel, shiftMonth } from "@/lib/ledger";
+import { loadBudgetPlans } from "@/lib/ledger-data";
 import { spentInMonth } from "@/lib/ledger-sql";
 import { MAX_AMOUNT } from "@/lib/limits";
 import { fail, json, readBody, unauthorized } from "@/lib/mobile-api";
@@ -20,6 +21,7 @@ const createSchema = z.object({
 });
 
 // GET ?month=YYYY-MM: batas bulan itu, pengeluaran terpakai, kategori yang belum punya batas, dan jumlah batas bulan lalu.
+// plans: budget tujuan, tidak terikat bulan. Ikut di sini supaya tab Budget cukup satu permintaan.
 export async function GET(request: Request) {
   const user = await getUserFromBearer(request);
   if (!user) return unauthorized();
@@ -29,7 +31,7 @@ export async function GET(request: Request) {
   const month = MONTH.test(requested) ? requested : today.slice(0, 7);
 
   await materializeRecurring(user.id, today);
-  const [rows, spent, expenseCategories, prevRows] = await Promise.all([
+  const [rows, spent, expenseCategories, prevRows, plans] = await Promise.all([
     db
       .select({
         id: budgets.id,
@@ -51,6 +53,7 @@ export async function GET(request: Request) {
       .select({ id: budgets.id })
       .from(budgets)
       .where(and(eq(budgets.month, shiftMonth(month, -1)), eq(budgets.userId, user.id))),
+    loadBudgetPlans(user.id),
   ]);
   const used = new Set(rows.map((b) => b.categoryId));
   const available = expenseCategories.filter((c) => !used.has(c.id));
@@ -62,6 +65,7 @@ export async function GET(request: Request) {
     budgets: rows.map((b) => ({ ...b, spent: spent.get(b.categoryId) ?? 0 })),
     available,
     prevCount,
+    plans,
   });
 }
 

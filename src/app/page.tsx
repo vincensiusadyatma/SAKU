@@ -4,7 +4,22 @@ import type { ReactNode } from "react";
 import { AppShell } from "@/components/app-shell";
 import type { CategoryPoint } from "@/components/dashboard/charts";
 import { CashflowChart, CategoryDonut } from "@/components/dashboard/charts-lazy";
-import { CardHeader, Empty, Glyph, IconBubble, Meter, MoreLink, signed, usageTone, type Kind } from "@/components/finance-ui";
+import {
+  AmountRow,
+  CardHeader,
+  DateBadge,
+  dueState,
+  Empty,
+  Glyph,
+  IconBubble,
+  Meter,
+  MoreLink,
+  Ring,
+  signed,
+  usageState,
+  type Kind,
+  type Tone,
+} from "@/components/finance-ui";
 import { ReminderNotifier } from "@/components/reminder-notifier";
 import { db } from "@/db";
 import { bills, budgets, categories, recurring, transactions } from "@/db/schema";
@@ -24,6 +39,9 @@ const PALETTE = ["#007a5c", "#14b88a", "#f4c453", "#7cc8ff", "#94a3b8"];
 /** "+12%" style change against an earlier value, or null when there is nothing to compare with. */
 const change = (now: number, before: number) => (before > 0 ? Math.round(((now - before) / before) * 100) : null);
 const dueLabel = (days: number) => (days < 0 ? `Lewat ${-days} hari` : days === 0 ? "Hari ini" : `${days} hari lagi`);
+
+// Panel behind the budget total, tinted by how much is used.
+const PANEL: Record<Tone, string> = { ok: "bg-brand-soft", warn: "bg-warning-soft", over: "bg-negative-soft" };
 
 export default async function Home() {
   const user = await requireUser();
@@ -117,6 +135,9 @@ export default async function Home() {
     .sort((a, b) => b.spent / b.limit - a.spent / a.limit);
   const budgetLimit = budgetList.reduce((sum, b) => sum + b.limit, 0);
   const budgetSpent = budgetList.reduce((sum, b) => sum + b.spent, 0);
+  const budgetLeft = budgetLimit - budgetSpent;
+  const budgetState = usageState(budgetSpent, budgetLimit);
+  const daysLeft = daysInMonth - dayOfMonth + 1;
   const overBudget = budgetList.filter((b) => b.spent > b.limit).length;
 
   // Recurring this month: already recorded, or still to come later in the month.
@@ -314,11 +335,7 @@ export default async function Home() {
             <CardHeader
               id="budget-heading"
               title="Budget bulan ini"
-              subtitle={
-                budgetList.length > 0
-                  ? `${rupiah(budgetSpent)} dari ${rupiah(budgetLimit)}${overBudget > 0 ? ` · ${overBudget} lewat batas` : ""}`
-                  : undefined
-              }
+              subtitle={`${periodLabel}${overBudget > 0 ? ` · ${overBudget} lewat batas` : ""}`}
               action={<MoreLink href="/budget">Kelola</MoreLink>}
             />
             {budgetList.length === 0 ? (
@@ -328,22 +345,55 @@ export default async function Home() {
                 </Link>
               </Empty>
             ) : (
-              <ul className="flex flex-col gap-4 px-5 pb-5">
-                {budgetList.slice(0, 5).map((b) => {
-                  const pct = Math.round((b.spent / b.limit) * 100);
-                  return (
-                    <li key={b.id} className="flex flex-col gap-1.5">
-                      <div className="flex items-baseline justify-between gap-3 text-sm">
-                        <span className="truncate font-medium">{b.name}</span>
-                        <span className={`shrink-0 text-xs tabular-nums ${b.spent > b.limit ? "font-semibold text-negative" : pct >= 80 ? "font-medium text-warning-text" : "text-muted"}`}>
-                          {pct}% · {b.spent > b.limit ? `lewat ${rupiah(b.spent - b.limit)}` : `sisa ${rupiah(b.limit - b.spent)}`}
-                        </span>
-                      </div>
-                      <Meter value={b.spent} max={b.limit} label={`${b.name}: ${pct}% terpakai`} tone={usageTone(b.spent, b.limit)} />
-                    </li>
-                  );
-                })}
-              </ul>
+              <div className="px-5 pb-3">
+                <div className={`flex items-center gap-4 rounded-2xl p-4 ${PANEL[budgetState]}`}>
+                  <Ring
+                    value={budgetSpent}
+                    max={budgetLimit}
+                    tone={budgetState}
+                    size="size-18"
+                    track="stroke-surface"
+                    label={`Semua budget: ${rupiah(budgetSpent)} dari ${rupiah(budgetLimit)}`}
+                  >
+                    {Math.round((budgetSpent / budgetLimit) * 100)}%
+                  </Ring>
+                  <div className="min-w-0 text-xs text-ink-soft tabular-nums">
+                    <p>
+                      {budgetLeft < 0 ? "Lewat" : "Sisa"} dari {rupiah(budgetLimit)}
+                    </p>
+                    <p className={`text-2xl font-semibold tracking-tight ${budgetLeft < 0 ? "text-negative" : "text-ink"}`}>
+                      {rupiah(Math.abs(budgetLeft))}
+                    </p>
+                    <p>
+                      {budgetLeft < 0
+                        ? `Terpakai ${rupiah(budgetSpent)}`
+                        : `±${rupiah(Math.floor(budgetLeft / daysLeft))}/hari · ${daysLeft} hari lagi`}
+                    </p>
+                  </div>
+                </div>
+                <ul className="mt-1 divide-y divide-line-soft">
+                  {budgetList.slice(0, 5).map((b) => {
+                    const pct = Math.round((b.spent / b.limit) * 100);
+                    const tone = usageState(b.spent, b.limit);
+                    return (
+                      <li key={b.id} className="py-2.5">
+                        <AmountRow
+                          leading={
+                            <Ring value={b.spent} max={b.limit} tone={tone} label={`${b.name}: ${pct}% terpakai`}>
+                              <span className="text-[11px]">{pct}%</span>
+                            </Ring>
+                          }
+                          title={b.name}
+                          caption={`${rupiah(b.spent)} dari ${rupiah(b.limit)}`}
+                          amount={Math.abs(b.limit - b.spent)}
+                          status={tone === "over" ? "Lewat" : "Sisa"}
+                          tone={tone}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
             )}
           </section>
 
@@ -351,38 +401,36 @@ export default async function Home() {
             <CardHeader
               id="bills-heading"
               title="Tagihan mendatang"
-              subtitle={unpaid.length > 0 ? `${unpaid.length} belum lunas · ${rupiah(unpaidTotal)}` : undefined}
+              subtitle={unpaid.length > 0 ? `${unpaid.length} belum lunas · ${rupiah(unpaidTotal)}` : "Semua lunas"}
               action={<MoreLink href="/tagihan">Semua</MoreLink>}
             />
             {unpaid.length === 0 ? (
-              <Empty title="Tidak ada tagihan yang belum lunas." />
+              <Empty title="Tidak ada tagihan yang belum lunas.">
+                <Link href="/tagihan/baru" className="font-medium text-accent hover:underline">
+                  Tambah tagihan
+                </Link>
+              </Empty>
             ) : (
-              <ul className="flex flex-col gap-2 px-3 pb-3">
+              <ul className="flex flex-col px-3 pb-3">
                 {unpaid.slice(0, 4).map((b) => {
                   const days = daysBetween(today, b.dueDate);
+                  const tone = dueState(days);
                   return (
                     <li key={b.id}>
-                      <Link href="/tagihan" className="flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-subtle">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <span
-                            className={`flex size-10 shrink-0 flex-col items-center justify-center rounded-xl text-[10px] font-semibold uppercase leading-tight ${
-                              days < 0 ? "bg-negative-soft text-negative" : days <= 5 ? "bg-warning-soft text-warning-text" : "bg-subtle-strong text-ink-soft"
-                            }`}
-                          >
-                            <span className="text-sm">{Number(b.dueDate.slice(8, 10))}</span>
-                            {monthLabel(b.dueDate.slice(0, 7)).split(" ")[0]}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="flex items-center gap-1.5 truncate font-medium">
-                              {b.title}
-                              {b.repeatMonthly && <Glyph name="repeat" className="size-3.5 shrink-0 text-muted" />}
-                            </p>
-                            <p className={`text-xs ${days < 0 ? "font-medium text-negative" : days <= 5 ? "font-medium text-warning-text" : "text-muted"}`}>
-                              {dueLabel(days)}
-                            </p>
-                          </div>
-                        </div>
-                        <p className="shrink-0 font-semibold tabular-nums">{rupiah(b.amount)}</p>
+                      <Link href="/tagihan" className="block rounded-2xl px-2 py-2.5 transition-colors hover:bg-subtle">
+                        <AmountRow
+                          leading={<DateBadge date={b.dueDate} tone={tone} />}
+                          title={b.title}
+                          caption={
+                            <>
+                              <Glyph name={b.repeatMonthly ? "repeat" : "calendar"} className="size-3.5 shrink-0" />
+                              {b.repeatMonthly ? "Bulanan" : "Sekali bayar"}
+                            </>
+                          }
+                          amount={b.amount}
+                          status={dueLabel(days)}
+                          tone={tone}
+                        />
                       </Link>
                     </li>
                   );
@@ -442,7 +490,7 @@ export default async function Home() {
               <ul className="flex flex-col px-3 pb-3">
                 {accounts.map((a) => (
                   <li key={a.id}>
-                    <Link href={`/transaksi?akun=${a.id}`} className="flex items-center justify-between gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-subtle">
+                    <Link href={`/transaksi?akun=${a.id}`} className="flex items-center justify-between gap-3 rounded-2xl px-2 py-2.5 transition-colors hover:bg-subtle">
                       <div className="flex min-w-0 items-center gap-3">
                         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-accent">
                           <Glyph name="wallet" className="size-5" />
@@ -475,7 +523,7 @@ export default async function Home() {
                   const tone = t.kind === "income" ? "text-accent" : t.kind === "expense" ? "text-negative" : "";
                   return (
                     <li key={t.id}>
-                      <Link href={`/transaksi/${t.id}`} className="flex items-center justify-between gap-4 rounded-2xl px-3 py-2.5 transition-colors hover:bg-subtle">
+                      <Link href={`/transaksi/${t.id}`} className="flex items-center justify-between gap-4 rounded-2xl px-2 py-2.5 transition-colors hover:bg-subtle">
                         <div className="flex min-w-0 items-center gap-3">
                           <IconBubble kind={t.kind} />
                           <div className="min-w-0">

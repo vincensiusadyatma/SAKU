@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, desc, eq, gte, inArray, isNotNull, isNull, like, lte, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { accounts, categories, tags, transactions, transactionTags } from "@/db/schema";
+import { accounts, budgetPlans, categories, tags, transactions, transactionTags } from "@/db/schema";
 import { pageInfo, pageParam, PAGE_SIZE } from "@/lib/pagination";
 import { tagsByTransaction } from "@/lib/tags";
 
@@ -96,11 +96,14 @@ export async function listTransactions(userId: number, sp: ListParams) {
       toAccountName: toAccount.name,
       categoryName: categories.name,
       categoryType: categories.type,
+      planId: transactions.budgetPlanId,
+      planName: budgetPlans.name,
     })
     .from(transactions)
     .innerJoin(accounts, eq(transactions.accountId, accounts.id))
     .leftJoin(categories, eq(transactions.categoryId, categories.id))
     .leftJoin(toAccount, eq(transactions.toAccountId, toAccount.id))
+    .leftJoin(budgetPlans, eq(transactions.budgetPlanId, budgetPlans.id))
     .where(filterCond)
     .orderBy(desc(transactions.date), desc(transactions.id))
     .limit(PAGE_SIZE)
@@ -125,6 +128,8 @@ export async function listTransactions(userId: number, sp: ListParams) {
       toAccountName: r.toAccountName,
       categoryId: r.categoryId,
       categoryName: r.categoryName,
+      planId: r.planId, // budget tujuan; null = non-budget
+      planName: r.planName,
       tags: pageTags.get(r.id) ?? [],
     })),
   };
