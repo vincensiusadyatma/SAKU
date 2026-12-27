@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/finance-ui";
 import { TransactionForm } from "@/components/transaction-form";
 import { db } from "@/db";
 import { transactions } from "@/db/schema";
+import { loadBudgetPlans } from "@/lib/ledger-data";
 import { getFormOptions } from "@/lib/transaction-options";
 import { tagsByTransaction } from "@/lib/tags";
 import { requireUser } from "@/lib/session";
@@ -16,13 +17,14 @@ export default async function EditTransactionPage({ params }: { params: Promise<
   const id = Number(rawId);
   if (!Number.isInteger(id) || id <= 0) notFound();
 
-  const [[row], { accounts, categories }, tags] = await Promise.all([
+  const [[row], { accounts, categories }, tags, plans] = await Promise.all([
     db
       .select()
       .from(transactions)
       .where(and(eq(transactions.id, id), eq(transactions.userId, user.id))),
     getFormOptions(user.id),
     tagsByTransaction(user.id, [id]),
+    loadBudgetPlans(user.id),
   ]);
   if (!row) notFound();
 
@@ -38,6 +40,7 @@ export default async function EditTransactionPage({ params }: { params: Promise<
           action={updateTransaction.bind(null, id)}
           accounts={accounts}
           categories={categories}
+          plans={plans}
           defaults={{
             kind,
             date: row.date,
@@ -45,6 +48,7 @@ export default async function EditTransactionPage({ params }: { params: Promise<
             accountId: row.accountId,
             categoryId: row.categoryId,
             toAccountId: row.toAccountId,
+            planId: row.budgetPlanId,
             note: row.note,
             tags: tags.get(id) ?? [],
           }}

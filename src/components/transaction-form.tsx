@@ -4,15 +4,18 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import type { TransactionState } from "@/app/actions/transactions";
 import { Glyph } from "@/components/finance-ui";
+import { rupiah } from "@/lib/format";
 
 type Account = { id: number; name: string };
 type Category = { id: number; name: string; type: "income" | "expense" };
+type Plan = { id: number; name: string; amount: number; spent: number };
 type Kind = "expense" | "income" | "transfer";
 
 type Props = {
   action: (state: TransactionState, formData: FormData) => Promise<TransactionState>;
   accounts: Account[];
   categories: Category[];
+  plans: Plan[];
   defaults?: {
     kind: Kind;
     date: string;
@@ -20,6 +23,7 @@ type Props = {
     accountId: number;
     categoryId: number | null;
     toAccountId: number | null;
+    planId: number | null;
     note: string | null;
     tags?: string[];
   };
@@ -36,7 +40,7 @@ const KINDS: { value: Kind; label: string }[] = [
 
 const formatAmount = (digits: string) => (digits ? new Intl.NumberFormat("id-ID").format(Number(digits)) : "");
 
-export function TransactionForm({ action, accounts, categories, defaults, submitLabel, cancelHref, today }: Props) {
+export function TransactionForm({ action, accounts, categories, plans, defaults, submitLabel, cancelHref, today }: Props) {
   const [state, formAction, pending] = useActionState(action, undefined);
 
   const [kind, setKind] = useState<Kind>(defaults?.kind ?? "expense");
@@ -44,6 +48,8 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
   const [accountId, setAccountId] = useState<number | undefined>(defaults?.accountId ?? accounts[0]?.id);
   const [toAccountId, setToAccountId] = useState<number | undefined>(defaults?.toAccountId ?? undefined);
   const [categoryId, setCategoryId] = useState<number | undefined>(defaults?.categoryId ?? undefined);
+  const [fromBudget, setFromBudget] = useState(defaults?.planId != null);
+  const [planId, setPlanId] = useState<number | undefined>(defaults?.planId ?? undefined);
 
   const isTransfer = kind === "transfer";
   const visibleCategories = categories.filter((c) => c.type === kind);
@@ -121,6 +127,60 @@ export function TransactionForm({ action, accounts, categories, defaults, submit
               ))}
             </div>
           </fieldset>
+        </section>
+      )}
+
+      {kind === "expense" && (
+        <section className="card flex flex-col gap-3 p-6">
+          <p id="source-label" className="text-sm font-medium text-ink-soft">
+            Sumber
+          </p>
+          <div role="group" aria-labelledby="source-label" className="grid grid-cols-2 rounded-2xl bg-subtle-strong p-1">
+            {[false, true].map((value) => (
+              <button
+                key={String(value)}
+                type="button"
+                aria-pressed={fromBudget === value}
+                disabled={value && plans.length === 0}
+                onClick={() => setFromBudget(value)}
+                className={`h-10 rounded-xl text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-brand disabled:opacity-60 ${
+                  fromBudget === value ? "bg-surface text-ink shadow-sm" : "text-muted"
+                }`}
+              >
+                {value ? "Budget" : "Non-budget"}
+              </button>
+            ))}
+          </div>
+          {plans.length === 0 && (
+            <p className="text-sm text-muted">
+              Belum ada budget tujuan.{" "}
+              <Link href="/budget" className="font-medium text-accent hover:underline">
+                Buat budget
+              </Link>
+            </p>
+          )}
+          {fromBudget ? (
+            <fieldset>
+              <legend className="mb-3 text-sm font-medium text-ink-soft">Pilih budget</legend>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {plans.map((p) => {
+                  const remaining = p.amount - p.spent;
+                  const status = remaining < 0 ? `lewat ${rupiah(-remaining)}` : `sisa ${rupiah(remaining)}`;
+                  return (
+                    <AccountOption
+                      key={p.id}
+                      name="planId"
+                      account={{ id: p.id, name: `${p.name} · ${status}` }}
+                      checked={planId === p.id}
+                      onSelect={() => setPlanId(p.id)}
+                    />
+                  );
+                })}
+              </div>
+            </fieldset>
+          ) : (
+            <input type="hidden" name="planId" value="" />
+          )}
         </section>
       )}
 

@@ -32,7 +32,7 @@ export async function resetApp(_prev: FormState, formData: FormData): Promise<Fo
   const passwordHash = await hashPassword(parsed.data.password);
   const newId = await db.transaction(async (tx) => {
     await tx.execute(sql`truncate table
-      login_attempts, audit_log, transaction_tags, tags, bills, budgets, transactions, recurring,
+      login_attempts, audit_log, transaction_tags, tags, bills, budgets, transactions, budget_plans, recurring,
       categories, accounts, sessions, users
       restart identity cascade`);
     const [created] = await tx

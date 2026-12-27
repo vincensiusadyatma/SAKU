@@ -1,6 +1,6 @@
 import { eq, getTableColumns } from "drizzle-orm";
 import { db } from "@/db";
-import { accounts, bills, budgets, categories, recurring, tags, transactions, transactionTags } from "@/db/schema";
+import { accounts, bills, budgetPlans, budgets, categories, recurring, tags, transactions, transactionTags } from "@/db/schema";
 import { csvCell } from "@/lib/csv";
 
 // In dependency order, so the SQL dump restores top to bottom. users and sessions are left out on purpose:
@@ -10,6 +10,7 @@ export const BACKUP_TABLES = [
   "categories",
   "tags",
   "recurring",
+  "budget_plans",
   "transactions",
   "transaction_tags",
   "budgets",
@@ -18,7 +19,7 @@ export const BACKUP_TABLES = [
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 
 // transaction_tags has no user_id, so it is read through transactions (see tableRows).
-const TABLES = { accounts, categories, tags, recurring, transactions, budgets, bills } as const;
+const TABLES = { accounts, categories, tags, recurring, budget_plans: budgetPlans, transactions, budgets, bills } as const;
 
 const sqlValue = (value: unknown) => {
   if (value === null || value === undefined) return "NULL";

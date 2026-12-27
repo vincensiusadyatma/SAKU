@@ -11,6 +11,7 @@ const invalid: TransactionState = { error: "Periksa lagi isian transaksi." };
 
 function refresh() {
   revalidatePath("/transaksi");
+  revalidatePath("/budget");
   revalidatePath("/");
 }
 

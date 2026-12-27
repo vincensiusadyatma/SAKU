@@ -36,6 +36,13 @@
       "when": 1797680963134,
       "tag": "0004_bill_repeat_monthly",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798386885037,
+      "tag": "0005_budget_plans",
+      "breakpoints": true
     }
   ]
 }

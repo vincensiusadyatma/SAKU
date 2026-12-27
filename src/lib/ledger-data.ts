@@ -1,6 +1,6 @@
-import { asc, eq } from "drizzle-orm";
+import { asc, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { accounts, budgets, recurring, transactions } from "@/db/schema";
+import { accounts, budgetPlans, budgets, recurring, transactions } from "@/db/schema";
 
 export async function loadAccounts(userId: number) {
   return db
@@ -8,6 +8,22 @@ export async function loadAccounts(userId: number) {
     .from(accounts)
     .where(eq(accounts.userId, userId))
     .orderBy(asc(accounts.name));
+}
+
+/** Named budgets with the total of the expenses recorded against each, newest first. */
+export async function loadBudgetPlans(userId: number) {
+  return db
+    .select({
+      id: budgetPlans.id,
+      name: budgetPlans.name,
+      amount: budgetPlans.amount,
+      spent: sql<number>`coalesce(sum(${transactions.amount}), 0)`.mapWith(Number),
+    })
+    .from(budgetPlans)
+    .leftJoin(transactions, eq(transactions.budgetPlanId, budgetPlans.id))
+    .where(eq(budgetPlans.userId, userId))
+    .groupBy(budgetPlans.id)
+    .orderBy(desc(budgetPlans.id));
 }
 
 /** Number of transactions and recurring templates that use each account, as source or destination. */

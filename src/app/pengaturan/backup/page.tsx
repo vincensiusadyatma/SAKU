@@ -8,9 +8,10 @@ const TABLE_LABEL: Record<BackupTable, string> = {
   categories: "Kategori",
   tags: "Tag",
   recurring: "Transaksi berulang",
+  budget_plans: "Budget tujuan",
   transactions: "Transaksi",
   transaction_tags: "Tag transaksi",
-  budgets: "Budget",
+  budgets: "Budget bulanan",
   bills: "Tagihan",
 };
 

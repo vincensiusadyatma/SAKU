@@ -3,12 +3,13 @@ import { AppShell } from "@/components/app-shell";
 import { PageHeader } from "@/components/finance-ui";
 import { TransactionForm } from "@/components/transaction-form";
 import { todayIso } from "@/lib/dates";
+import { loadBudgetPlans } from "@/lib/ledger-data";
 import { getFormOptions } from "@/lib/transaction-options";
 import { requireUser } from "@/lib/session";
 
 export default async function NewTransactionPage() {
   const user = await requireUser();
-  const { accounts, categories } = await getFormOptions(user.id);
+  const [{ accounts, categories }, plans] = await Promise.all([getFormOptions(user.id), loadBudgetPlans(user.id)]);
   const canAdd = accounts.length > 0 && categories.length > 0;
 
   return (
@@ -21,6 +22,7 @@ export default async function NewTransactionPage() {
             action={createTransaction}
             accounts={accounts}
             categories={categories}
+            plans={plans}
             submitLabel="Simpan transaksi"
             cancelHref="/transaksi"
             today={todayIso()}

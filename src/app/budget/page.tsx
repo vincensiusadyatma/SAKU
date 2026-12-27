@@ -1,5 +1,14 @@
 import { and, asc, eq } from "drizzle-orm";
-import { copyBudgets, createBudget, deleteBudget, spendFromBudget, updateBudgetLimit } from "@/app/actions/budgets";
+import {
+  copyBudgets,
+  createBudget,
+  createBudgetPlan,
+  deleteBudget,
+  deleteBudgetPlan,
+  spendFromBudget,
+  updateBudgetLimit,
+  updateBudgetPlan,
+} from "@/app/actions/budgets";
 import { AppShell } from "@/components/app-shell";
 import { Empty, Meter, PageHeader, usageTone } from "@/components/finance-ui";
 import { AmountInput, ConfirmForm } from "@/components/record-form";
@@ -8,7 +17,7 @@ import { budgets, categories } from "@/db/schema";
 import { todayIso } from "@/lib/dates";
 import { rupiah } from "@/lib/format";
 import { monthLabel, shiftMonth } from "@/lib/ledger";
-import { loadAccounts } from "@/lib/ledger-data";
+import { loadAccounts, loadBudgetPlans } from "@/lib/ledger-data";
 import { spentInMonth } from "@/lib/ledger-sql";
 import { materializeRecurring } from "@/lib/recurring";
 import { requireUser } from "@/lib/session";
@@ -28,6 +37,7 @@ const SUBMIT =
   "h-11 rounded-xl bg-brand px-4 text-sm font-semibold text-white transition-colors hover:bg-brand-strong";
 
 type Budget = { id: number; categoryId: number; categoryName: string; limitAmount: number };
+type Plan = { id: number; name: string; amount: number; spent: number };
 type Account = { id: number; name: string };
 
 export default async function BudgetPage({
@@ -44,7 +54,7 @@ export default async function BudgetPage({
 
   await materializeRecurring(user.id, today);
   const prevMonth = shiftMonth(month, -1);
-  const [list, spent, expenseCategories, accounts, prevBudgets] = await Promise.all([
+  const [list, spent, expenseCategories, accounts, prevBudgets, plans] = await Promise.all([
     db
       .select({
         id: budgets.id,
@@ -67,6 +77,7 @@ export default async function BudgetPage({
       .select({ id: budgets.id })
       .from(budgets)
       .where(and(eq(budgets.month, prevMonth), eq(budgets.userId, user.id))),
+    loadBudgetPlans(user.id),
   ]);
   const used = new Set(list.map((b) => b.categoryId));
   const available = expenseCategories.filter((c) => !used.has(c.id));
@@ -109,6 +120,31 @@ export default async function BudgetPage({
           </p>
         )}
 
+        <section aria-labelledby="plan-heading" className="card">
+          <div className="border-b border-line px-5 py-4">
+            <h2 id="plan-heading" className="font-semibold">
+              Budget tujuan
+            </h2>
+            <p className="text-sm text-muted">Berkurang saat dipilih sebagai sumber pengeluaran. Tidak terikat bulan.</p>
+          </div>
+          {plans.length > 0 && (
+            <ul className="divide-y divide-line-soft">
+              {plans.map((p) => (
+                <PlanRow key={p.id} plan={p} />
+              ))}
+            </ul>
+          )}
+          <details open={plans.length === 0} className="border-t border-line-soft px-5 py-4">
+            <summary className={`${SUMMARY} w-fit`}>Tambah budget tujuan</summary>
+            <form action={createBudgetPlan} className="mt-3 flex flex-col gap-4">
+              <PlanFields />
+              <button type="submit" className={SUBMIT}>
+                Simpan budget
+              </button>
+            </form>
+          </details>
+        </section>
+
         {list.length > 0 && (
           <section aria-label="Ringkasan budget" className="hero flex flex-col gap-4 p-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
@@ -141,7 +177,7 @@ export default async function BudgetPage({
 
         <section aria-labelledby="budget-list-heading" className="card">
           <h2 id="budget-list-heading" className="border-b border-line px-5 py-4 font-semibold">
-            Batas pengeluaran
+            Batas bulanan per kategori
           </h2>
           {list.length === 0 ? (
             <Empty title="Belum ada budget di bulan ini." />
@@ -176,7 +212,7 @@ export default async function BudgetPage({
 
         <section aria-labelledby="new-budget-heading" className="flex flex-col gap-4 card p-5">
           <h2 id="new-budget-heading" className="font-semibold">
-            Tambah budget
+            Tambah batas bulanan
           </h2>
           {available.length === 0 ? (
             <p className="text-sm text-muted">Tidak ada kategori pengeluaran yang bisa ditambah untuk bulan ini.</p>
@@ -195,13 +231,61 @@ export default async function BudgetPage({
               </label>
               <AmountInput name="limitAmount" label="Batas" />
               <button type="submit" className={SUBMIT}>
-                Simpan budget
+                Simpan batas
               </button>
             </form>
           )}
         </section>
       </main>
     </AppShell>
+  );
+}
+
+function PlanFields({ plan }: { plan?: Plan }) {
+  return (
+    <>
+      <label className="flex flex-col gap-2 text-sm font-medium text-ink-soft">
+        Nama
+        <input name="name" required maxLength={60} placeholder="Contoh: Main ke Surabaya" defaultValue={plan?.name} className={FIELD} />
+      </label>
+      <AmountInput name="amount" label="Jumlah" defaultValue={plan?.amount} />
+    </>
+  );
+}
+
+function PlanRow({ plan }: { plan: Plan }) {
+  const remaining = plan.amount - plan.spent;
+  const usage = `${rupiah(plan.spent)} terpakai dari ${rupiah(plan.amount)}`;
+
+  return (
+    <li className="flex flex-col gap-3 px-5 py-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-medium">{plan.name}</p>
+          <p className="text-sm text-muted tabular-nums">{usage}</p>
+        </div>
+        <p className={`shrink-0 font-semibold tabular-nums ${remaining < 0 ? "text-negative" : ""}`}>
+          {remaining < 0 ? `Lewat ${rupiah(-remaining)}` : `Sisa ${rupiah(remaining)}`}
+        </p>
+      </div>
+      <Meter value={plan.spent} max={plan.amount} label={`${plan.name}: ${usage}`} tone={usageTone(plan.spent, plan.amount)} />
+      <div className="flex flex-wrap items-start gap-2">
+        <details className="w-full sm:w-auto open:basis-full">
+          <summary className={`${SUMMARY} w-fit`}>Ubah</summary>
+          <form action={updateBudgetPlan.bind(null, plan.id)} className="mt-3 flex flex-col gap-4 rounded-xl border border-line p-4">
+            <PlanFields plan={plan} />
+            <button type="submit" className={SUBMIT}>
+              Simpan perubahan
+            </button>
+          </form>
+        </details>
+        <ConfirmForm
+          action={deleteBudgetPlan.bind(null, plan.id)}
+          message={`Hapus budget ${plan.name}? Pengeluarannya tetap ada dan menjadi non-budget.`}
+          label="Hapus"
+        />
+      </div>
+    </li>
   );
 }
 

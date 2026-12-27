@@ -13,7 +13,7 @@ const sql = postgres(process.env.DATABASE_URL, { prepare: false });
 
 // Every app table. __drizzle_migrations is kept, so the schema stays migrated.
 await sql`truncate table
-  login_attempts, audit_log, transaction_tags, tags, bills, budgets, transactions, recurring,
+  login_attempts, audit_log, transaction_tags, tags, bills, budgets, transactions, budget_plans, recurring,
   categories, accounts, sessions, users
   restart identity cascade`;
 

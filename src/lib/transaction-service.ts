@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq } from "drizzle-orm";
 import * as z from "zod";
 import { db } from "@/db";
-import { accounts, bills, categories, transactions } from "@/db/schema";
+import { accounts, bills, budgetPlans, categories, transactions } from "@/db/schema";
 import { MAX_AMOUNT } from "@/lib/limits";
 import { ownsAll } from "@/lib/ownership";
 import { parseTags, setTransactionTags } from "@/lib/tags";
@@ -17,6 +17,8 @@ const transactionSchema = z
     accountId: z.coerce.number().int().positive(),
     categoryId: z.coerce.number().int().positive().optional(),
     toAccountId: z.coerce.number().int().positive().optional(),
+    // "" or null: non-budget. Absent: an update keeps the current budget, so older mobile apps do not unlink it.
+    planId: z.union([z.literal("").transform(() => null), z.coerce.number().int().positive()]).nullable().optional(),
     note: z.string().trim().max(200).optional().transform((v) => v || null),
     tags: z.string().max(300).optional().transform((v) => parseTags(v ?? "")),
   })
@@ -32,9 +34,15 @@ const transactionSchema = z
 
 type Parsed = z.infer<typeof transactionSchema>;
 
-/** Turns validated input into a row. Transfers have no category; income and expense have no target account. */
+/** Turns validated input into a row. Transfers have no category; income and expense have no target account. Only expenses use a budget. */
 function toRow(v: Parsed) {
-  const base = { date: v.date, amount: v.amount, accountId: v.accountId, note: v.note };
+  const base = {
+    date: v.date,
+    amount: v.amount,
+    accountId: v.accountId,
+    note: v.note,
+    budgetPlanId: v.kind === "expense" ? v.planId : null,
+  };
   return v.kind === "transfer"
     ? { ...base, categoryId: null, toAccountId: v.toAccountId! }
     : { ...base, categoryId: v.categoryId!, toAccountId: null };
@@ -52,14 +60,16 @@ async function categoryMatches(userId: number, v: Parsed) {
 
 export type TransactionInput = { row: ReturnType<typeof toRow>; tags: string[] };
 
-/** Null when the input is invalid or points at an account or category that is not this user's. */
+/** Null when the input is invalid or points at an account, category or budget that is not this user's. */
 export async function parseTransaction(userId: number, raw: unknown): Promise<TransactionInput | null> {
   const parsed = transactionSchema.safeParse(raw);
   if (!parsed.success) return null;
   const v = parsed.data;
   const accountsOwned = await ownsAll(accounts, userId, [v.accountId, v.toAccountId]);
   if (!accountsOwned || !(await categoryMatches(userId, v))) return null;
-  return { row: toRow(v), tags: v.tags };
+  const row = toRow(v);
+  if (!(await ownsAll(budgetPlans, userId, [row.budgetPlanId]))) return null;
+  return { row, tags: v.tags };
 }
 
 export async function insertTransaction(userId: number, input: TransactionInput) {

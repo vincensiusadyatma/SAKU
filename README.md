@@ -12,6 +12,7 @@ Aplikasi keuangan pribadi (Next.js 16, React 19, Drizzle ORM, PostgreSQL/Supabas
 - **Tagihan**: jatuh tempo, pengingat, tandai lunas (otomatis jadi pengeluaran). Tagihan bulanan membuat
   tagihan bulan berikutnya setelah dibayar.
 - **Budget** per kategori per bulan: sisa, laju harian, peringatan di 80% dan saat lewat batas, salin dari bulan lalu.
+- **Budget tujuan**: budget bernama (misal "Main ke Surabaya"), berkurang saat dipilih sebagai sumber pengeluaran.
 - **Laporan** per periode (preset atau rentang bebas), dibanding periode sebelumnya, rincian kategori,
   pengeluaran terbesar, export CSV.
 - **Pengaturan**: rekening, kategori, tag, transaksi berulang, backup SQL/CSV, mode gelap, notifikasi,

@@ -67,6 +67,18 @@ export const categories = pgTable(
   ],
 );
 
+// A named budget the user sets money aside for ("Main ke Surabaya"). Not tied to a month or a category, unlike budgets.
+export const budgetPlans = pgTable(
+  "budget_plans",
+  {
+    id: integer("id").primaryKey().generatedByDefaultAsIdentity(),
+    userId: owner(),
+    name: text("name").notNull(),
+    amount: integer("amount").notNull(), // Rupiah
+  },
+  (t) => [check("budget_plans_amount_check", sql`${t.amount} > 0`), index("budget_plans_user_idx").on(t.userId)],
+);
+
 export const transactions = pgTable(
   "transactions",
   {
@@ -78,6 +90,8 @@ export const transactions = pgTable(
     // Income or expense: categoryId set, toAccountId null. Transfer: the reverse.
     categoryId: integer("category_id").references(() => categories.id),
     toAccountId: integer("to_account_id").references(() => accounts.id),
+    // The named budget this expense uses up. Null for non-budget, income, and transfers.
+    budgetPlanId: integer("budget_plan_id").references(() => budgetPlans.id, { onDelete: "set null" }),
     note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -91,6 +105,7 @@ export const transactions = pgTable(
     index("transactions_user_date_idx").on(t.userId, t.date),
     index("transactions_account_idx").on(t.accountId),
     index("transactions_category_idx").on(t.categoryId),
+    index("transactions_budget_plan_idx").on(t.budgetPlanId),
   ],
 );
 
